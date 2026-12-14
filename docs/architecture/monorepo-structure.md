@@ -117,8 +117,7 @@ DEV and PROD parameter files differ in table names, user-pool names, stage names
 
 ```text
 .github/workflows/
-  ci.yml             format, lint, typecheck, test, and build on pull requests and on dev and main
-  deploy.yml         DEV after CI on dev; PROD after CI on main, held for production approval
+  ci.yml             verify on pull requests; deploy DEV after verify on dev; deploy PROD after verify on main, held for production approval
 ```
 
 Workflows are Phase 11 work. They are described here so the repo root stays predictable. Backend workflows deploy the SAM stack only. Player web and admin web deploy as separate Amplify Hosting applications. Android and iOS use EAS Build and EAS Submit. Those hosting and store tasks are Phase 10 through Phase 12. This document does not create the applications or connect an account.

@@ -1,18 +1,16 @@
 # Phase 11 Step 3 — GitHub Actions deployment
 
-`.github/workflows/deploy.yml` deploys the SAM stack. CI stays in `.github/workflows/ci.yml`. The deployment workflow does not run on pull requests.
+`.github/workflows/ci.yml` is the only workflow. The `verify` job checks formatting, lint, types, tests, and the production build. The deploy jobs declare `needs: verify` and also require `needs.verify.result == 'success'`, so a failed or cancelled verify job does not deploy. Pull requests run `verify` only.
 
 The approved account is `796174527529`. The region is `us-east-1`. The artifact bucket is the existing bucket `aws-sam-cli-managed-default-samclisourcebucket-icf7nqdtcs4r`. The workflow does not create a bucket, an OIDC provider, or an IAM user.
 
 ## DEV
 
-A push to `dev` starts the DEV job. The job waits until the CI workflow in `ci.yml` has succeeded for that same commit on a `push` event. A pull-request run does not satisfy the wait. The job then deploys only `brainarena-dev`, using `infrastructure/parameters/dev.json`.
-
-`workflow_run` is not used. GitHub runs that event from the workflow file on the default branch, `main`. This file has to work from `dev`.
+A push to `dev` runs `verify`, then `deploy-dev`, for `github.sha`. The deploy job checks out that same commit. It deploys only `brainarena-dev`, using `infrastructure/parameters/dev.json`. It does not poll another workflow. A pull request into `dev` does not start `deploy-dev`.
 
 ## PROD
 
-A merge or push to `main` starts CI again. After that CI run succeeds for the same commit, the production job is prepared. The job is assigned the GitHub Environment `production`, so GitHub does not start the job, and does not configure AWS credentials, until a required reviewer approves it. It then deploys only `brainarena-prod`, using `infrastructure/parameters/prod.json`. Pull requests do not start this job.
+A merge or push to `main` runs `verify` first. After that job succeeds, `deploy-prod` is prepared for the same commit. The job is assigned the GitHub Environment `production`, so GitHub does not start the job, and does not configure AWS credentials, until a required reviewer approves it. It then deploys only `brainarena-prod`, using `infrastructure/parameters/prod.json`. Pull requests do not start this job. A push to `dev` does not request production approval, because the production job's condition is false and GitHub skips it before evaluating the environment.
 
 Before the first merge to `main`, create the environment by hand:
 
@@ -80,4 +78,4 @@ Open the job in the Actions tab. The log shows the stack name, the change-set de
 
 Do not enable step debug on a deployment run. Debug logging can print more of the runner environment. Do not copy a log into a pull request or a chat if it contains an unmasked key. A normal log should show the account check and resource names only.
 
-The CI workflow has no AWS credentials and does not deploy.
+The `verify` job has no AWS credentials and does not deploy. `deploy-dev` and `deploy-prod` are the only jobs that configure AWS credentials, and each one does that after `sam build`. Production credentials are inside `deploy-prod`, so they stay unavailable until the `production` environment approves the job. The workflow token can read the repository contents and nothing else.

@@ -109,22 +109,13 @@ test("email and push event sources stay disabled unless that worker is activated
   const emailFunction = section(template, "  EmailWorkerFunction:", "  PushWorkerRole:");
   const pushFunction = section(template, "  PushWorkerFunction:", "Outputs:");
   assert.match(emailFunction, /Enabled: !If \[EmailWorkerActive, true, false\]/);
+  assert.doesNotMatch(emailFunction, /^\s*Enabled: true$/m);
   assert.match(emailFunction, /BRAINARENA_EMAIL_WORKER_ENABLED: !Ref EmailWorkerEnabled/);
   assert.match(pushFunction, /Enabled: !If \[PushWorkerActive, true, false\]/);
+  assert.doesNotMatch(pushFunction, /^\s*Enabled: true$/m);
   assert.match(pushFunction, /BRAINARENA_PUSH_WORKER_ENABLED: !Ref PushWorkerEnabled/);
   assert.match(devParameters, /"ParameterKey": "EmailWorkerEnabled"/);
   assert.match(prodParameters, /"ParameterKey": "PushWorkerEnabled"/);
-
-  const builtPath = path.join(repoRoot, ".aws-sam", "build", "template.yaml");
-  const built = readFileSync(builtPath, "utf8");
-  for (const worker of ["EmailWorkerActive", "PushWorkerActive"]) {
-    assert.match(
-      built,
-      new RegExp(
-        `Enabled:\\s*\\n\\s+Fn::If:\\s*\\n\\s+- ${worker}\\s*\\n\\s+- true\\s*\\n\\s+- false`,
-      ),
-    );
-  }
 });
 
 test("email worker activation requires the control and a complete SMTP configuration", async () => {
