@@ -1,0 +1,150 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Navigation — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+</head>
+<body class="bg-surface text-on-surface font-body p-3xl max-w-5xl mx-auto">
+  <header class="mb-3xl">
+    <h1 class="font-headline text-headline-lg text-on-surface mb-sm">Navigation</h1>
+    <p class="text-body-md text-on-surface-variant">Player mobile bottom bar (Home, Explore, Ranks, Profile) and Admin sidebar rail.</p>
+  </header>
+
+  <section class="flex flex-col gap-2xl">
+    <!-- COMPONENT: nav-player-bottom -->
+    <nav data-component-id="nav-player-bottom" data-component-type="navigation" data-component-variant="player-bottom" aria-label="Player bottom navigation" class="max-w-[390px] rounded-2xl bg-surface-container-lowest border border-outline px-lg py-sm grid grid-cols-4 gap-xs">
+      <a href="#home" class="min-h-[44px] flex flex-col items-center justify-center text-primary font-label text-label-sm">
+        <span class="material-symbols-outlined">home</span><span>Home</span>
+      </a>
+      <a href="#explore" class="min-h-[44px] flex flex-col items-center justify-center text-on-surface-variant font-label text-label-sm">
+        <span class="material-symbols-outlined">explore</span><span>Explore</span>
+      </a>
+      <a href="#ranks" class="min-h-[44px] flex flex-col items-center justify-center text-on-surface-variant font-label text-label-sm">
+        <span class="material-symbols-outlined">leaderboard</span><span>Ranks</span>
+      </a>
+      <a href="#profile" class="min-h-[44px] flex flex-col items-center justify-center text-on-surface-variant font-label text-label-sm">
+        <span class="material-symbols-outlined">person</span><span>Profile</span>
+      </a>
+    </nav>
+
+    <!-- COMPONENT: nav-admin-sidebar -->
+    <aside data-component-id="nav-admin-sidebar" data-component-type="navigation" data-component-variant="admin-sidebar" class="w-60 rounded-xl bg-deep-ink text-on-deep-ink p-lg flex flex-col gap-xs font-body text-body-sm">
+      <div class="flex justify-between items-center pb-sm border-b border-primary/30">
+        <strong class="font-title">BrainArena Ops</strong>
+        <span class="rounded-sm bg-success text-on-success px-xs font-mono text-label-sm">PROD</span>
+      </div>
+      <a href="#overview" class="rounded-md bg-primary text-on-primary px-md py-sm font-bold">Overview</a>
+      <a href="#content" class="rounded-md px-md py-sm text-deep-ink-muted">Content Studio</a>
+      <a href="#moderation" class="rounded-md px-md py-sm text-deep-ink-muted">Moderation</a>
+    </aside>
+  </section>
+
+
+</body></html>

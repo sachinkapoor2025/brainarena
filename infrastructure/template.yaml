@@ -1,0 +1,1029 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  BrainArena application table, player Cognito user pool, HTTP API, and
+  notification queues. This template defines the table, its least-privilege
+  policy, one public player user pool and app client, one API Lambda, an API
+  Gateway HTTP API, email and push queues with dead-letter queues, and two
+  worker Lambdas. It also defines one log group per function, one dashboard,
+  and standard CloudWatch alarms. It does not create an identity pool or hosting, and this
+  repository does not deploy it. The stack region is chosen at deploy time.
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues:
+      - dev
+      - prod
+    Description: Isolated environment name. The stack region is chosen at deploy time.
+  EmailWorkerEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Email event source. Stays false unless every SMTP parameter is set.
+  PushWorkerEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Push event source. Stays false unless one provider set is complete.
+  SmtpHost:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[A-Za-z0-9.-]{1,253}$"
+    Description: SMTP host. Empty leaves the email worker inactive.
+  SmtpPort:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+    Description: SMTP port. Empty leaves the email worker inactive.
+  SmtpSecure:
+    Type: String
+    Default: ""
+    AllowedValues:
+      - ""
+      - "true"
+      - "false"
+    Description: SMTP TLS flag. Empty leaves the email worker inactive.
+  SmtpUsername:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^$|^.{1,320}$"
+    Description: SMTP username. Empty leaves the email worker inactive.
+  SmtpPassword:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^$|^.{1,512}$"
+    Description: SMTP password. Empty leaves the email worker inactive. Do not commit a value.
+  SmtpFrom:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+    Description: SMTP sender. Empty leaves the email worker inactive.
+  ExpoAccessToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Expo access token. One complete push provider is enough.
+  FcmProjectId:
+    Type: String
+    Default: ""
+    Description: FCM project id. All three FCM parameters are required together.
+  FcmClientEmail:
+    Type: String
+    Default: ""
+    Description: FCM client email. All three FCM parameters are required together.
+  FcmPrivateKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: FCM private key. Do not commit a value.
+  ApnsKeyId:
+    Type: String
+    Default: ""
+    Description: APNs key id. All four APNs parameters are required together.
+  ApnsTeamId:
+    Type: String
+    Default: ""
+    Description: APNs team id. All four APNs parameters are required together.
+  ApnsPrivateKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: APNs private key. Do not commit a value.
+  ApnsBundleId:
+    Type: String
+    Default: ""
+    Description: APNs bundle id. All four APNs parameters are required together.
+  ApnsEnvironment:
+    Type: String
+    Default: ""
+    AllowedValues:
+      - ""
+      - production
+      - sandbox
+    Description: Optional APNs environment. Empty uses the production host when APNs is otherwise complete.
+  WebPushPublicKey:
+    Type: String
+    Default: ""
+    Description: Web Push public key. All three web push parameters are required together.
+  WebPushPrivateKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Web Push private key. Do not commit a value.
+  WebPushSubject:
+    Type: String
+    Default: ""
+    Description: Web Push subject. All three web push parameters are required together.
+
+Rules:
+  EmailActivationRequiresSmtp:
+    RuleCondition: !Equals [!Ref EmailWorkerEnabled, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref SmtpHost, ""]]
+        AssertDescription: Email worker activation requires an SMTP host.
+      - Assert: !Not [!Equals [!Ref SmtpPort, ""]]
+        AssertDescription: Email worker activation requires an SMTP port.
+      - Assert: !Or
+          - !Equals [!Ref SmtpSecure, "true"]
+          - !Equals [!Ref SmtpSecure, "false"]
+        AssertDescription: Email worker activation requires SMTP secure true or false.
+      - Assert: !Not [!Equals [!Ref SmtpUsername, ""]]
+        AssertDescription: Email worker activation requires an SMTP username.
+      - Assert: !Not [!Equals [!Ref SmtpPassword, ""]]
+        AssertDescription: Email worker activation requires an SMTP password.
+      - Assert: !Not [!Equals [!Ref SmtpFrom, ""]]
+        AssertDescription: Email worker activation requires an SMTP sender.
+  PushActivationRequiresProvider:
+    RuleCondition: !Equals [!Ref PushWorkerEnabled, "true"]
+    Assertions:
+      - Assert: !Or
+          - !Not [!Equals [!Ref ExpoAccessToken, ""]]
+          - !And
+            - !Not [!Equals [!Ref FcmProjectId, ""]]
+            - !Not [!Equals [!Ref FcmClientEmail, ""]]
+            - !Not [!Equals [!Ref FcmPrivateKey, ""]]
+          - !And
+            - !Not [!Equals [!Ref ApnsKeyId, ""]]
+            - !Not [!Equals [!Ref ApnsTeamId, ""]]
+            - !Not [!Equals [!Ref ApnsPrivateKey, ""]]
+            - !Not [!Equals [!Ref ApnsBundleId, ""]]
+          - !And
+            - !Not [!Equals [!Ref WebPushPublicKey, ""]]
+            - !Not [!Equals [!Ref WebPushPrivateKey, ""]]
+            - !Not [!Equals [!Ref WebPushSubject, ""]]
+        AssertDescription: Push worker activation requires one complete provider configuration.
+
+Conditions:
+  Production: !Equals [!Ref Stage, prod]
+  EmailProviderConfigured: !And
+    - !Not [!Equals [!Ref SmtpHost, ""]]
+    - !Not [!Equals [!Ref SmtpPort, ""]]
+    - !Or
+      - !Equals [!Ref SmtpSecure, "true"]
+      - !Equals [!Ref SmtpSecure, "false"]
+    - !Not [!Equals [!Ref SmtpUsername, ""]]
+    - !Not [!Equals [!Ref SmtpPassword, ""]]
+    - !Not [!Equals [!Ref SmtpFrom, ""]]
+  EmailWorkerActive: !And
+    - !Equals [!Ref EmailWorkerEnabled, "true"]
+    - !Condition EmailProviderConfigured
+  ExpoConfigured: !Not [!Equals [!Ref ExpoAccessToken, ""]]
+  FcmConfigured: !And
+    - !Not [!Equals [!Ref FcmProjectId, ""]]
+    - !Not [!Equals [!Ref FcmClientEmail, ""]]
+    - !Not [!Equals [!Ref FcmPrivateKey, ""]]
+  ApnsConfigured: !And
+    - !Not [!Equals [!Ref ApnsKeyId, ""]]
+    - !Not [!Equals [!Ref ApnsTeamId, ""]]
+    - !Not [!Equals [!Ref ApnsPrivateKey, ""]]
+    - !Not [!Equals [!Ref ApnsBundleId, ""]]
+  WebPushConfigured: !And
+    - !Not [!Equals [!Ref WebPushPublicKey, ""]]
+    - !Not [!Equals [!Ref WebPushPrivateKey, ""]]
+    - !Not [!Equals [!Ref WebPushSubject, ""]]
+  PushProviderConfigured: !Or
+    - !Condition ExpoConfigured
+    - !Condition FcmConfigured
+    - !Condition ApnsConfigured
+    - !Condition WebPushConfigured
+  PushWorkerActive: !And
+    - !Equals [!Ref PushWorkerEnabled, "true"]
+    - !Condition PushProviderConfigured
+
+Resources:
+  AppTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: !If [Production, Retain, Delete]
+    UpdateReplacePolicy: !If [Production, Retain, Delete]
+    Properties:
+      TableName: !Sub "brainarena-${Stage}-app"
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [Production, true, false]
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: brainarena
+        - Key: Stage
+          Value: !Ref Stage
+
+  AppTablePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "brainarena-${Stage}-app-table"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:Query
+              - dynamodb:TransactWriteItems
+            Resource: !GetAtt AppTable.Arn
+
+  PlayerUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: !If [Production, Retain, Delete]
+    UpdateReplacePolicy: !If [Production, Retain, Delete]
+    Properties:
+      UserPoolName: !Sub "brainarena-${Stage}-players"
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      UsernameConfiguration:
+        CaseSensitive: false
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      MfaConfiguration: "OFF"
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+          RequireUppercase: false
+      DeletionProtection: !If [Production, ACTIVE, INACTIVE]
+
+  PlayerUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "brainarena-${Stage}-player-client"
+      UserPoolId: !Ref PlayerUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: false
+      AllowedOAuthFlowsUserPoolClient: false
+      SupportedIdentityProviders:
+        - COGNITO
+      AccessTokenValidity: 1
+      IdTokenValidity: 1
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: hours
+        IdToken: hours
+        RefreshToken: days
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: "$default"
+      FailOnWarnings: true
+
+  ApiFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "brainarena-${Stage}-api"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref AppTablePolicy
+      Policies:
+        - PolicyName: api-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-api"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-api:*"
+        - PolicyName: api-send
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource:
+                  - !GetAtt EmailQueue.Arn
+                  - !GetAtt PushQueue.Arn
+
+  EmailDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "brainarena-${Stage}-email-dlq.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  EmailQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "brainarena-${Stage}-email.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt EmailDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
+  PushDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "brainarena-${Stage}-push-dlq.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  PushQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "brainarena-${Stage}-push.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt PushDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/brainarena-${Stage}-api"
+      RetentionInDays: !If [Production, 90, 14]
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiLogGroup
+    Properties:
+      FunctionName: !Sub "brainarena-${Stage}-api"
+      Description: BrainArena HTTP API. Routes stay in the application.
+      CodeUri: ../services/api/
+      Handler: dist/handlers/api.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - x86_64
+      Timeout: 10
+      MemorySize: 256
+      Role: !GetAtt ApiFunctionRole.Arn
+      Environment:
+        Variables:
+          BRAINARENA_PERSISTENCE: dynamodb
+          BRAINARENA_AWS_REGION: !Ref AWS::Region
+          BRAINARENA_DYNAMODB_TABLE_NAME: !Ref AppTable
+          BRAINARENA_COGNITO_REGION: !Ref AWS::Region
+          BRAINARENA_COGNITO_USER_POOL_ID: !Ref PlayerUserPool
+          BRAINARENA_COGNITO_APP_CLIENT_ID: !Ref PlayerUserPoolClient
+          BRAINARENA_EMAIL_QUEUE_URL: !Ref EmailQueue
+          BRAINARENA_PUSH_QUEUE_URL: !Ref PushQueue
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: ANY
+            Path: /
+            PayloadFormatVersion: "2.0"
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: ANY
+            Path: /{proxy+}
+            PayloadFormatVersion: "2.0"
+    Metadata:
+      BuildMethod: makefile
+
+  EmailWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "brainarena-${Stage}-email-worker"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: email-queue
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                  - sqs:ChangeMessageVisibility
+                Resource: !GetAtt EmailQueue.Arn
+        - PolicyName: email-ledger
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                Resource: !GetAtt AppTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - "JOB#*"
+        - PolicyName: email-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-email-worker"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-email-worker:*"
+
+  EmailWorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/brainarena-${Stage}-email-worker"
+      RetentionInDays: !If [Production, 90, 14]
+
+  EmailWorkerFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: EmailWorkerLogGroup
+    Properties:
+      FunctionName: !Sub "brainarena-${Stage}-email-worker"
+      Description: Welcome email delivery. At-least-once. SMTP settings are supplied outside this template.
+      CodeUri: ../services/api/
+      Handler: dist/handlers/email-worker.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - x86_64
+      Timeout: 30
+      MemorySize: 256
+      Role: !GetAtt EmailWorkerRole.Arn
+      Environment:
+        Variables:
+          BRAINARENA_PERSISTENCE: dynamodb
+          BRAINARENA_AWS_REGION: !Ref AWS::Region
+          BRAINARENA_DYNAMODB_TABLE_NAME: !Ref AppTable
+          BRAINARENA_EMAIL_QUEUE_URL: !Ref EmailQueue
+          BRAINARENA_EMAIL_WORKER_ENABLED: !Ref EmailWorkerEnabled
+          BRAINARENA_SMTP_HOST: !Ref SmtpHost
+          BRAINARENA_SMTP_PORT: !Ref SmtpPort
+          BRAINARENA_SMTP_SECURE: !Ref SmtpSecure
+          BRAINARENA_SMTP_USERNAME: !Ref SmtpUsername
+          BRAINARENA_SMTP_PASSWORD: !Ref SmtpPassword
+          BRAINARENA_SMTP_FROM: !Ref SmtpFrom
+      Events:
+        EmailQueue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt EmailQueue.Arn
+            Enabled: !If [EmailWorkerActive, true, false]
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+            ScalingConfig:
+              MaximumConcurrency: 2
+    Metadata:
+      BuildMethod: makefile
+
+  PushWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "brainarena-${Stage}-push-worker"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: push-queue
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                  - sqs:ChangeMessageVisibility
+                Resource: !GetAtt PushQueue.Arn
+        - PolicyName: push-ledger
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:TransactWriteItems
+                Resource: !GetAtt AppTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - "JOB#*"
+                      - "PLAYER#*"
+                      - "PUSH#*"
+        - PolicyName: push-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-push-worker"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/brainarena-${Stage}-push-worker:*"
+
+  PushWorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/brainarena-${Stage}-push-worker"
+      RetentionInDays: !If [Production, 90, 14]
+
+  PushWorkerFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PushWorkerLogGroup
+    Properties:
+      FunctionName: !Sub "brainarena-${Stage}-push-worker"
+      Description: Push delivery. At-least-once. Provider settings are supplied outside this template.
+      CodeUri: ../services/api/
+      Handler: dist/handlers/push-worker.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - x86_64
+      Timeout: 30
+      MemorySize: 256
+      Role: !GetAtt PushWorkerRole.Arn
+      Environment:
+        Variables:
+          BRAINARENA_PERSISTENCE: dynamodb
+          BRAINARENA_AWS_REGION: !Ref AWS::Region
+          BRAINARENA_DYNAMODB_TABLE_NAME: !Ref AppTable
+          BRAINARENA_PUSH_QUEUE_URL: !Ref PushQueue
+          BRAINARENA_PUSH_WORKER_ENABLED: !Ref PushWorkerEnabled
+          BRAINARENA_PUSH_EXPO_ACCESS_TOKEN: !Ref ExpoAccessToken
+          BRAINARENA_PUSH_FCM_PROJECT_ID: !Ref FcmProjectId
+          BRAINARENA_PUSH_FCM_CLIENT_EMAIL: !Ref FcmClientEmail
+          BRAINARENA_PUSH_FCM_PRIVATE_KEY: !Ref FcmPrivateKey
+          BRAINARENA_PUSH_APNS_KEY_ID: !Ref ApnsKeyId
+          BRAINARENA_PUSH_APNS_TEAM_ID: !Ref ApnsTeamId
+          BRAINARENA_PUSH_APNS_PRIVATE_KEY: !Ref ApnsPrivateKey
+          BRAINARENA_PUSH_APNS_BUNDLE_ID: !Ref ApnsBundleId
+          BRAINARENA_PUSH_APNS_ENVIRONMENT: !Ref ApnsEnvironment
+          BRAINARENA_PUSH_WEB_PUBLIC_KEY: !Ref WebPushPublicKey
+          BRAINARENA_PUSH_WEB_PRIVATE_KEY: !Ref WebPushPrivateKey
+          BRAINARENA_PUSH_WEB_SUBJECT: !Ref WebPushSubject
+      Events:
+        PushQueue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt PushQueue.Arn
+            Enabled: !If [PushWorkerActive, true, false]
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+            ScalingConfig:
+              MaximumConcurrency: 2
+    Metadata:
+      BuildMethod: makefile
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-api-errors"
+      AlarmDescription: API errors lasted two 5-minute periods. One period does not alarm. Tune after real traffic.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-api"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  ApiThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-api-throttles"
+      AlarmDescription: API reported a throttle in 5 minutes. Any throttle alarms until a traffic baseline exists.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-api"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  ApiDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-api-duration"
+      AlarmDescription: API p95 duration stayed at or above 8 seconds, against a 10-second timeout, for 10 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-api"
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 8000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailWorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-worker-errors"
+      AlarmDescription: Email worker errors lasted two 5-minute periods. Tune after real traffic.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-email-worker"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailWorkerThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-worker-throttles"
+      AlarmDescription: Email worker reported a throttle in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-email-worker"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailWorkerDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-worker-duration"
+      AlarmDescription: Email worker p95 duration stayed at or above 24 seconds, against a 30-second timeout, for 10 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-email-worker"
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 24000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailWorkerConcurrencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-worker-concurrency"
+      AlarmDescription: Email worker concurrency stayed at the event-source cap of 2 for 10 minutes.
+      Namespace: AWS/Lambda
+      MetricName: ConcurrentExecutions
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-email-worker"
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushWorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-worker-errors"
+      AlarmDescription: Push worker errors lasted two 5-minute periods. Tune after real traffic.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-push-worker"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushWorkerThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-worker-throttles"
+      AlarmDescription: Push worker reported a throttle in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-push-worker"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushWorkerDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-worker-duration"
+      AlarmDescription: Push worker p95 duration stayed at or above 24 seconds, against a 30-second timeout, for 10 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-push-worker"
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 24000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushWorkerConcurrencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-worker-concurrency"
+      AlarmDescription: Push worker concurrency stayed at the event-source cap of 2 for 10 minutes.
+      Namespace: AWS/Lambda
+      MetricName: ConcurrentExecutions
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub "brainarena-${Stage}-push-worker"
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailQueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-queue-backlog"
+      AlarmDescription: Email queue visible messages stayed at or above 20 for 15 minutes. A smaller backlog does not alarm.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt EmailQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-queue-age"
+      AlarmDescription: Oldest email message stayed at or above 15 minutes for 10 minutes. This is expected while the email worker is inactive.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt EmailQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 900
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushQueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-queue-backlog"
+      AlarmDescription: Push queue visible messages stayed at or above 20 for 15 minutes. A smaller backlog does not alarm.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PushQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-queue-age"
+      AlarmDescription: Oldest push message stayed at or above 15 minutes for 10 minutes. This is expected while the push worker is inactive.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PushQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 900
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-dlq-visible"
+      AlarmDescription: Email dead-letter queue has a visible message. This is a delivery failure. Nothing replays or deletes it.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt EmailDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  EmailDlqAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-email-dlq-age"
+      AlarmDescription: A message has been in the email dead-letter queue for at least 5 minutes. Nothing replays or deletes it.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt EmailDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-dlq-visible"
+      AlarmDescription: Push dead-letter queue has a visible message. This is a delivery failure. Nothing replays or deletes it.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PushDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  PushDlqAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-push-dlq-age"
+      AlarmDescription: A message has been in the push dead-letter queue for at least 5 minutes. Nothing replays or deletes it.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PushDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  TableThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-table-throttles"
+      AlarmDescription: The on-demand table reported a throttled request in 5 minutes. Billing stays on demand.
+      Namespace: AWS/DynamoDB
+      MetricName: ThrottledRequests
+      Dimensions:
+        - Name: TableName
+          Value: !Ref AppTable
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  TableSystemErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "brainarena-${Stage}-table-system-errors"
+      AlarmDescription: Table system errors lasted two 5-minute periods. One period does not alarm.
+      Namespace: AWS/DynamoDB
+      MetricName: SystemErrors
+      Dimensions:
+        - Name: TableName
+          Value: !Ref AppTable
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  OperationsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "brainarena-${Stage}"
+      DashboardBody: !Sub |
+        {"widgets":[
+          {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"API health","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/Lambda","Errors","FunctionName","brainarena-${Stage}-api",{"stat":"Sum"}],[".","Throttles",".",".",{"stat":"Sum"}],[".","ConcurrentExecutions",".",".",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"API latency","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/Lambda","Duration","FunctionName","brainarena-${Stage}-api",{"stat":"p95"}]]}},
+          {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"Email worker health","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/Lambda","Errors","FunctionName","brainarena-${Stage}-email-worker",{"stat":"Sum"}],[".","Throttles",".",".",{"stat":"Sum"}],[".","Duration",".",".",{"stat":"p95"}],[".","ConcurrentExecutions",".",".",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"Push worker health","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/Lambda","Errors","FunctionName","brainarena-${Stage}-push-worker",{"stat":"Sum"}],[".","Throttles",".",".",{"stat":"Sum"}],[".","Duration",".",".",{"stat":"p95"}],[".","ConcurrentExecutions",".",".",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":0,"y":12,"width":12,"height":6,"properties":{"title":"Queue backlog","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","brainarena-${Stage}-email.fifo",{"stat":"Maximum"}],["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","brainarena-${Stage}-push.fifo",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":12,"y":12,"width":12,"height":6,"properties":{"title":"Oldest message age","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","brainarena-${Stage}-email.fifo",{"stat":"Maximum"}],["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","brainarena-${Stage}-push.fifo",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":0,"y":18,"width":12,"height":6,"properties":{"title":"Dead-letter messages","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","brainarena-${Stage}-email-dlq.fifo",{"stat":"Maximum"}],["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","brainarena-${Stage}-email-dlq.fifo",{"stat":"Maximum"}],["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","brainarena-${Stage}-push-dlq.fifo",{"stat":"Maximum"}],["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","brainarena-${Stage}-push-dlq.fifo",{"stat":"Maximum"}]]}},
+          {"type":"metric","x":12,"y":18,"width":12,"height":6,"properties":{"title":"DynamoDB throttles and system errors","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/DynamoDB","ThrottledRequests","TableName","${AppTable}",{"stat":"Sum"}],["AWS/DynamoDB","SystemErrors","TableName","${AppTable}",{"stat":"Sum"}]]}},
+          {"type":"metric","x":0,"y":24,"width":12,"height":6,"properties":{"title":"DynamoDB consumed capacity","region":"${AWS::Region}","view":"timeSeries","period":300,"metrics":[["AWS/DynamoDB","ConsumedReadCapacityUnits","TableName","${AppTable}",{"stat":"Sum"}],["AWS/DynamoDB","ConsumedWriteCapacityUnits","TableName","${AppTable}",{"stat":"Sum"}]]}}
+        ]}
+
+Outputs:
+  TableName:
+    Value: !Ref AppTable
+  TableArn:
+    Value: !GetAtt AppTable.Arn
+  TablePolicyArn:
+    Value: !Ref AppTablePolicy
+  ApiUrl:
+    Description: API Gateway HTTP API endpoint. Paths are not prefixed by the stage.
+    Value: !GetAtt HttpApi.ApiEndpoint
+  ApiFunctionArn:
+    Value: !GetAtt ApiFunction.Arn
+  ApiFunctionRoleArn:
+    Value: !GetAtt ApiFunctionRole.Arn
+  PlayerUserPoolId:
+    Description: Player user pool for this stage. It is not an admin pool.
+    Value: !Ref PlayerUserPool
+  PlayerUserPoolClientId:
+    Description: Public player app client for this stage. It has no client secret.
+    Value: !Ref PlayerUserPoolClient
+  EmailQueueUrl:
+    Value: !Ref EmailQueue
+  EmailDeadLetterQueueUrl:
+    Value: !Ref EmailDeadLetterQueue
+  PushQueueUrl:
+    Value: !Ref PushQueue
+  PushDeadLetterQueueUrl:
+    Value: !Ref PushDeadLetterQueue
+  EmailWorkerFunctionArn:
+    Value: !GetAtt EmailWorkerFunction.Arn
+  PushWorkerFunctionArn:
+    Value: !GetAtt PushWorkerFunction.Arn
+  OperationsDashboardName:
+    Value: !Ref OperationsDashboard

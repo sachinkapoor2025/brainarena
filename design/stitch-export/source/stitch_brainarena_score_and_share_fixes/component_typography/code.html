@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Typography — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body p-3xl max-w-5xl mx-auto">
+
+  <header class="mb-3xl">
+    <h1 class="font-headline text-headline-lg text-on-surface mb-sm">Typography</h1>
+    <p class="text-body-md text-on-surface-variant">
+      Bricolage Grotesque for chunky game headlines and tabular scores; Plus Jakarta Sans for readable clues and controls.
+    </p>
+  </header>
+
+  <section class="mb-3xl">
+    <h2 class="font-headline text-headline-md text-on-surface mb-sm">display</h2>
+    <p class="text-body-sm text-on-surface-variant mb-lg">
+      Hero headlines and celebration titles. Use display-lg-mobile on 390px viewports.
+    </p>
+    <div class="flex flex-col gap-md">
+      <!-- COMPONENT: typography-display -->
+      <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-on-surface">Case cracked!</h1>
+    </div>
+  </section>
+
+  <section class="mb-3xl">
+    <h2 class="font-headline text-headline-md text-on-surface mb-sm">body</h2>
+    <p class="text-body-sm text-on-surface-variant mb-lg">
+      Clue narratives, suspect alibis, and profile descriptions.
+    </p>
+    <div class="flex flex-col gap-md">
+      <!-- COMPONENT: typography-body -->
+      <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant max-w-prose">The bakery&#39;s prize mango cake vanished at 9:05 pm while rain poured outside.</p>
+    </div>
+  </section>
+
+  <section class="mb-3xl">
+    <h2 class="font-headline text-headline-md text-on-surface mb-sm">label</h2>
+    <p class="text-body-sm text-on-surface-variant mb-lg">
+      Uppercase section eyebrows and chip labels.
+    </p>
+    <div class="flex flex-wrap items-center gap-lg">
+      <!-- COMPONENT: typography-label -->
+      <span data-component-id="typography-label" data-component-type="typography" data-component-variant="label" data-design-text-token="label-md" class="font-label text-label-md uppercase text-primary">DAILY CASE · TRY 2</span>
+    </div>
+  </section>
+
+
+
+</body></html>

@@ -1,0 +1,28 @@
+{
+  "name": "brainarena",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint && node scripts/check-boundaries.mjs",
+    "boundaries": "node scripts/check-boundaries.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "turbo run test",
+    "dev:player-mobile": "pnpm --filter @brainarena/player-mobile dev",
+    "dev:player-web": "pnpm --filter @brainarena/player-web dev",
+    "dev:admin": "pnpm --filter @brainarena/admin-web dev",
+    "dev:api": "pnpm --filter @brainarena/api start",
+    "package:api": "node scripts/package-api.mjs",
+    "package:email-worker": "node scripts/package-api.mjs infrastructure/build/email-worker email",
+    "package:push-worker": "node scripts/package-api.mjs infrastructure/build/push-worker push"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2",
+    "turbo": "2.11.14"
+  }
+}

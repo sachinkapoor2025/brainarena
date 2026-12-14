@@ -1,0 +1,27 @@
+{
+  "name": "@brainarena/shared-types",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Framework-free types shared by BrainArena apps and the API.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b --pretty false",
+    "typecheck": "tsc -b --pretty false",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@brainarena/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

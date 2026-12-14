@@ -1,0 +1,11 @@
+design
+docs
+node_modules
+.turbo
+dist
+.next
+.expo
+web-build
+coverage
+pnpm-lock.yaml
+*.tsbuildinfo

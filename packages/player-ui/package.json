@@ -1,0 +1,31 @@
+{
+  "name": "@brainarena/player-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared React Native player components for Expo and React Native Web.",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --pretty false",
+    "lint": "eslint .",
+    "test": "node --test src/auth/player-auth-client.test.ts src/auth/player-account-client.test.ts src/notifications/push-registration.test.ts src/notifications/push-permission-source.test.ts src/component-styles.test.ts src/navigation/navigation.test.ts src/screens/screens.test.ts src/screens/challenge/challenge.test.ts src/screens/remaining/remaining.test.ts"
+  },
+  "dependencies": {
+    "@brainarena/shared-types": "workspace:*",
+    "@brainarena/ui-tokens": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@brainarena/config": "workspace:*",
+    "@types/react": "catalog:",
+    "eslint": "catalog:",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "typescript": "catalog:"
+  }
+}

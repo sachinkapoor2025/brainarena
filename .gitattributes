@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+design/** linguist-vendored
+*.zip binary

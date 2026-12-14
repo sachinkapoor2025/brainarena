@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Admin — Operational Overview — BrainArena Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-surface-container-low" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="bg-deep-ink text-on-deep-ink px-lg py-md flex items-center justify-between">
+      <button type="button" onclick="document.getElementById(&#39;nav-drawer&#39;).classList.toggle(&#39;hidden&#39;)" aria-label="Open admin menu" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-primary/30 text-on-deep-ink">
+        <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+      </button>
+      <div class="text-center">
+        <span class="block font-title text-title-md">Ops Overview</span>
+        <span class="font-mono text-label-sm text-lime">Super Admin</span>
+      </div>
+      <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">PROD</span>
+    </header>
+
+    <nav id="nav-drawer" class="hidden bg-deep-ink text-on-deep-ink px-lg pb-md flex-col gap-xs font-body text-body-sm border-t border-primary/30">
+      <a href="#overview" class="rounded-md bg-primary px-md py-sm font-bold">Overview</a>
+      <a href="#content" class="rounded-md px-md py-sm text-deep-ink-muted">Content Studio</a>
+      <a href="#moderation" class="rounded-md px-md py-sm text-deep-ink-muted">Moderation &amp; Appeals</a>
+      <a href="#operations" class="rounded-md px-md py-sm text-deep-ink-muted">Operations &amp; DLQ</a>
+      <a href="#audit" class="rounded-md px-md py-sm text-deep-ink-muted">Audit &amp; System</a>
+    </nav>
+
+    <main class="p-lg flex flex-col gap-md">
+      <section class="grid grid-cols-2 gap-sm">
+        <div class="rounded-lg bg-surface-container-lowest border border-outline p-md">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Critical Queue</span>
+          <span class="block font-title text-headline-md text-success tabular-nums">Depth: 4</span>
+        </div>
+        <div class="rounded-lg bg-surface-container-lowest border border-outline p-md">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Failed / DLQ</span>
+          <span class="block font-title text-headline-md text-error tabular-nums">2 Jobs</span>
+        </div>
+        <div class="rounded-lg bg-surface-container-lowest border border-outline p-md">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Content Review</span>
+          <span class="block font-title text-headline-md tabular-nums">7 Pending</span>
+        </div>
+        <div class="rounded-lg bg-surface-container-lowest border border-outline p-md">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Appeals SLA</span>
+          <span class="block font-title text-headline-md text-error tabular-nums">1 At Risk</span>
+        </div>
+      </section>
+
+      <article class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+        <div class="flex justify-between"><span class="font-label text-label-sm uppercase text-primary">QUEUES &amp; SYSTEM HEALTH</span><span class="font-mono text-label-sm text-success">HEALTHY</span></div>
+        <span class="font-body text-body-sm">Standard Queue: 38 · Analytics Queue: 112 (DLQ 2)</span>
+        <span class="font-body text-body-sm">Moderation Workload: 14 Open Cases · 6 Under Review</span>
+      </article>
+
+      <article class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex items-center justify-between">
+        <div>
+          <span class="block font-label text-label-sm uppercase text-on-surface-variant">AWS Budget Alerts (Email-Only)</span>
+          <span class="font-body text-body-sm">46% of cap · 50% / 80% / 100% armed</span>
+        </div>
+        <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">OK</span>
+      </article>
+    </main>
+  </div>
+
+
+</body></html>

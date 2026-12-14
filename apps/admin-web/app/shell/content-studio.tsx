@@ -1,0 +1,621 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PageHeader } from "./page-header";
+import { StatusPanel } from "./status-panel";
+
+const zones = ["mystery", "funny", "idea-lab", "puzzle", "what-if"] as const;
+const statuses = ["draft", "submitted", "approved", "published"] as const;
+
+type Zone = (typeof zones)[number];
+type Status = (typeof statuses)[number];
+type Role = "super_admin" | "content_manager" | "reviewer" | "operations_manager";
+
+interface Summary {
+  id: string;
+  version: number;
+  zone: Zone;
+  title: string;
+  status: Status;
+  reviewDecision: "approved" | "rejected" | null;
+  authorId: string;
+  updatedAt: string;
+}
+
+interface Review {
+  decision: "approved" | "rejected";
+  reviewerId: string;
+  reason: string;
+  at: string;
+}
+
+interface Version {
+  id: string;
+  version: number;
+  zone: Zone;
+  title: string;
+  answerId: string;
+  status: Status;
+  authorId: string;
+  submittedAt: string | null;
+  review: Review | null;
+  publishedAt: string | null;
+}
+
+interface ContentRecord {
+  version: Version;
+  revision: number;
+}
+
+interface Catalogue {
+  items: Summary[];
+  nextCursor: string | null;
+  viewer: { subject: string; role: Role };
+}
+
+interface Failure {
+  code: string;
+  message: string;
+}
+
+export function ContentStudioScreen() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const selected = params.get("item");
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [record, setRecord] = useState<ContentRecord | null>(null);
+  const [history, setHistory] = useState<ContentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [zone, setZone] = useState("");
+  const [query, setQuery] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailure(null);
+    const search = new URLSearchParams();
+    if (status !== "") {
+      search.set("status", status);
+    }
+    if (zone !== "") {
+      search.set("zone", zone);
+    }
+    if (query.trim() !== "") {
+      search.set("q", query.trim());
+    }
+    const suffix = search.size === 0 ? "" : `?${search.toString()}`;
+    const listed = await studio<Catalogue>(suffix);
+    if (!listed.ok) {
+      setCatalogue(null);
+      setRecord(null);
+      setFailure(listed.error);
+      setLoading(false);
+      return;
+    }
+    setCatalogue(listed.data);
+    if (selected === null) {
+      setRecord(null);
+      setHistory([]);
+      setLoading(false);
+      return;
+    }
+    const [detail, versions] = await Promise.all([
+      studio<ContentRecord>(`/${selected}`),
+      studio<ContentRecord[]>(`/${selected}/versions`),
+    ]);
+    if (!detail.ok) {
+      setRecord(null);
+      setFailure(detail.error);
+      setLoading(false);
+      return;
+    }
+    setRecord(detail.data);
+    setHistory(versions.ok ? versions.data : []);
+    setLoading(false);
+  }, [query, selected, status, zone]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  const viewer = catalogue?.viewer ?? null;
+  const canDraft = viewer?.role === "content_manager" || viewer?.role === "super_admin";
+  const canReview = viewer?.role === "reviewer" || viewer?.role === "super_admin";
+  const canPublish = viewer?.role === "super_admin";
+
+  async function refresh(message: string) {
+    setNotice(message);
+    await load();
+  }
+
+  return (
+    <article className="module studio">
+      <PageHeader
+        crumb="Content Studio / Draft, review, approved, published"
+        title="Content studio"
+        summary="Drafts, review, and publishing use the stored content lifecycle. Development fixtures do not authorize this page."
+      />
+      <div className="module-body">
+        {notice !== null ? (
+          <StatusPanel state="success" title="Content updated" message={notice} />
+        ) : null}
+        <div className="studio-layout">
+          <section className="studio-panel" aria-labelledby="catalogue-title">
+            <h2 id="catalogue-title">Catalogue</h2>
+            <form
+              className="studio-filters"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void load();
+              }}
+            >
+              <fieldset disabled={catalogue === null}>
+                <label>
+                  Status
+                  <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <option value="">Any</option>
+                    {statuses.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Zone
+                  <select value={zone} onChange={(event) => setZone(event.target.value)}>
+                    <option value="">Any</option>
+                    {zones.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Title
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} />
+                </label>
+                <button type="submit">Search</button>
+              </fieldset>
+            </form>
+            {failure !== null ? (
+              <StatusPanel
+                state="unavailable"
+                title="Content unavailable"
+                message={failure.message}
+              />
+            ) : null}
+            {loading ? (
+              <StatusPanel
+                state="loading"
+                title="Loading content"
+                message="Reading the content service."
+              />
+            ) : null}
+            {catalogue !== null && !loading && catalogue.items.length === 0 ? (
+              <StatusPanel
+                state="empty"
+                title="No content is stored"
+                message="The catalogue exists and returned no records."
+              />
+            ) : null}
+            {catalogue !== null ? (
+              <CatalogueList
+                items={catalogue.items}
+                onOpen={(id) => router.push(`/content?item=${id}`)}
+              />
+            ) : null}
+          </section>
+          <aside className="studio-panel" aria-labelledby="versions-title">
+            <h2 id="versions-title">Versions</h2>
+            <p className="summary">
+              {catalogue === null
+                ? "Version history is unavailable until the content service responds."
+                : "Open a catalogue item to read its versions. No sample version is shown."}
+            </p>
+          </aside>
+        </div>
+        {canDraft && selected === null ? (
+          <DraftForm
+            title="Create a draft"
+            submitLabel="Save draft"
+            onSubmit={async (fields) => {
+              const result = await studio<ContentRecord>("/", {
+                method: "POST",
+                body: JSON.stringify({ ...fields, idempotencyKey: idempotencyKey() }),
+              });
+              if (!result.ok) {
+                setFailure(result.error);
+                return;
+              }
+              router.push(`/content?item=${result.data.version.id}`);
+              setNotice("Draft saved.");
+            }}
+          />
+        ) : null}
+        {record !== null && viewer !== null ? (
+          <ContentDetail
+            record={record}
+            history={history}
+            canDraft={
+              canDraft &&
+              (viewer.role === "super_admin" || viewer.subject === record.version.authorId)
+            }
+            canReview={canReview && viewer.subject !== record.version.authorId}
+            canPublish={canPublish}
+            onDone={(message) => void refresh(message)}
+            onFailure={setFailure}
+          />
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function statusLabel(item: { status: Status; reviewDecision: Summary["reviewDecision"] }): string {
+  return item.reviewDecision === "rejected" ? "Rejected" : item.status;
+}
+
+function historyLabel(item: ContentRecord): string {
+  const version = item.version;
+  if (version.review?.decision === "rejected") {
+    const reason = version.review.reason === "" ? "" : `: ${version.review.reason}`;
+    return `Version ${String(version.version)}: ${version.title} · rejected${reason}`;
+  }
+  const review =
+    version.review === null
+      ? ""
+      : ` · ${version.review.decision}${version.review.reason === "" ? "" : `: ${version.review.reason}`}`;
+  return `Version ${String(version.version)}: ${version.title} · ${version.status}${review}`;
+}
+
+function CatalogueList({
+  items,
+  onOpen,
+}: {
+  items: readonly Summary[];
+  onOpen: (id: string) => void;
+}) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <table className="studio-table">
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Zone</th>
+            <th>Version</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td>
+                <button type="button" className="text-link" onClick={() => onOpen(item.id)}>
+                  {item.title}
+                </button>
+              </td>
+              <td>{item.zone}</td>
+              <td>{item.version}</td>
+              <td>{statusLabel(item)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="studio-cards">
+        {items.map((item) => (
+          <article key={item.id}>
+            <h2>{item.title}</h2>
+            <p>
+              {item.zone} · version {item.version} · {statusLabel(item)}
+            </p>
+            <button type="button" onClick={() => onOpen(item.id)}>
+              Open
+            </button>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ContentDetail({
+  record,
+  history,
+  canDraft,
+  canReview,
+  canPublish,
+  onDone,
+  onFailure,
+}: {
+  record: ContentRecord;
+  history: readonly ContentRecord[];
+  canDraft: boolean;
+  canReview: boolean;
+  canPublish: boolean;
+  onDone: (message: string) => void;
+  onFailure: (failure: Failure) => void;
+}) {
+  const version = record.version;
+  return (
+    <section className="studio-detail" aria-labelledby="content-detail-title">
+      <h2 id="content-detail-title">{version.title}</h2>
+      <p>
+        Version {version.version} ·{" "}
+        {version.review?.decision === "rejected" ? "Rejected" : version.status} · {version.zone}
+      </p>
+      <section className="notice" aria-labelledby="content-preview-title">
+        <h2 id="content-preview-title">Preview</h2>
+        <p>
+          {version.title} in {version.zone}. This is the stored version. It is not a published
+          challenge until a super admin publishes an approved version.
+        </p>
+        <p>The answer key stays on the server and is not part of the public challenge.</p>
+        {version.answerId === undefined ? (
+          <p>This role cannot read the stored answer id.</p>
+        ) : (
+          <p>Stored answer id: {version.answerId}</p>
+        )}
+      </section>
+      {version.review !== null ? (
+        <section className={version.review.decision === "rejected" ? "denied" : "notice"}>
+          <h2>Review</h2>
+          <p>
+            {version.review.decision === "rejected" ? "Rejected" : "Approved"} by{" "}
+            {version.review.reviewerId}.
+          </p>
+          {version.review.reason !== "" ? <p>{version.review.reason}</p> : null}
+          {version.review.decision === "rejected" ? (
+            <p>
+              This version stays submitted. Returning a rejected version to draft is not defined.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+      {version.status === "draft" && canDraft ? (
+        <DraftForm
+          key={record.revision}
+          title="Edit draft"
+          submitLabel="Save draft"
+          initial={{ zone: version.zone, title: version.title, answerId: version.answerId }}
+          onSubmit={async (fields) => {
+            const result = await studio<ContentRecord>(`/${version.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ ...fields, revision: record.revision }),
+            });
+            if (!result.ok) {
+              onFailure(result.error);
+              return;
+            }
+            onDone("Draft saved.");
+          }}
+        />
+      ) : null}
+      {version.status === "draft" && canDraft ? (
+        <button
+          type="button"
+          onClick={() =>
+            void run(
+              `/${version.id}/submit`,
+              { revision: record.revision },
+              "Submitted for review.",
+              onDone,
+              onFailure,
+            )
+          }
+        >
+          Submit for review
+        </button>
+      ) : null}
+      {version.status === "submitted" && version.review === null && canReview ? (
+        <ReviewForm
+          onApprove={(reason) =>
+            void run(
+              `/${version.id}/approve`,
+              { revision: record.revision, ...(reason === "" ? {} : { reason }) },
+              "Content approved.",
+              onDone,
+              onFailure,
+            )
+          }
+          onReject={(reason) =>
+            void run(
+              `/${version.id}/reject`,
+              { revision: record.revision, reason },
+              "Rejection recorded.",
+              onDone,
+              onFailure,
+            )
+          }
+        />
+      ) : null}
+      {version.status === "approved" && canPublish ? (
+        <button
+          type="button"
+          onClick={() =>
+            void run(
+              `/${version.id}/publish`,
+              { revision: record.revision, idempotencyKey: idempotencyKey() },
+              "Content published.",
+              onDone,
+              onFailure,
+            )
+          }
+        >
+          Publish
+        </button>
+      ) : null}
+      {version.status === "published" && canDraft ? (
+        <DraftForm
+          key={`next-${String(record.revision)}`}
+          title="Open the next version"
+          submitLabel="Open draft"
+          initial={{ zone: version.zone, title: version.title, answerId: version.answerId }}
+          onSubmit={async (fields) => {
+            const result = await studio<ContentRecord>(`/${version.id}/versions`, {
+              method: "POST",
+              body: JSON.stringify({
+                ...fields,
+                revision: record.revision,
+                idempotencyKey: idempotencyKey(),
+              }),
+            });
+            if (!result.ok) {
+              onFailure(result.error);
+              return;
+            }
+            onDone("A new draft version was opened. The published version was not changed.");
+          }}
+        />
+      ) : null}
+      <section aria-labelledby="content-history-title">
+        <h2 id="content-history-title">Version history</h2>
+        {history.length === 0 ? <p>No versions are stored.</p> : null}
+        <ol className="studio-history">
+          {history.map((item) => (
+            <li key={item.version.version}>{historyLabel(item)}</li>
+          ))}
+        </ol>
+      </section>
+    </section>
+  );
+}
+
+function DraftForm({
+  title,
+  submitLabel,
+  initial,
+  onSubmit,
+}: {
+  title: string;
+  submitLabel: string;
+  initial?: { zone: Zone; title: string; answerId: string };
+  onSubmit: (fields: { zone: Zone; title: string; answerId: string }) => Promise<void>;
+}) {
+  const [zone, setZone] = useState<Zone>(initial?.zone ?? "mystery");
+  const [draftTitle, setDraftTitle] = useState(initial?.title ?? "");
+  const [answerId, setAnswerId] = useState(initial?.answerId ?? "");
+  return (
+    <form
+      className="studio-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSubmit({ zone, title: draftTitle, answerId });
+      }}
+    >
+      <h2>{title}</h2>
+      <label>
+        Zone
+        <select value={zone} onChange={(event) => setZone(event.target.value as Zone)}>
+          {zones.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Title
+        <input
+          value={draftTitle}
+          onChange={(event) => setDraftTitle(event.target.value)}
+          required
+        />
+      </label>
+      <label>
+        Answer id
+        <input value={answerId} onChange={(event) => setAnswerId(event.target.value)} required />
+      </label>
+      <button type="submit">{submitLabel}</button>
+    </form>
+  );
+}
+
+function ReviewForm({
+  onApprove,
+  onReject,
+}: {
+  onApprove: (reason: string) => void;
+  onReject: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <form
+      className="studio-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onApprove(reason.trim());
+      }}
+    >
+      <h2>Review</h2>
+      <label>
+        Reason
+        <textarea value={reason} onChange={(event) => setReason(event.target.value)} />
+      </label>
+      <button type="submit">Approve</button>
+      <button type="button" onClick={() => onReject(reason.trim())}>
+        Reject
+      </button>
+    </form>
+  );
+}
+
+async function run(
+  path: string,
+  body: unknown,
+  message: string,
+  onDone: (message: string) => void,
+  onFailure: (failure: Failure) => void,
+) {
+  const result = await studio<ContentRecord>(path, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!result.ok) {
+    onFailure(result.error);
+    return;
+  }
+  onDone(message);
+}
+
+async function studio<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
+  try {
+    const response = await fetch(`/api/content${path}`, {
+      ...init,
+      headers: { "content-type": "application/json", ...init?.headers },
+    });
+    const body = (await response.json()) as { ok: boolean; data?: T; error?: Failure };
+    if (!body.ok || body.data === undefined) {
+      return {
+        ok: false,
+        error: body.error ?? {
+          code: "validation_error",
+          message: "The content service is unavailable.",
+        },
+      };
+    }
+    return { ok: true, data: body.data };
+  } catch {
+    return {
+      ok: false,
+      error: { code: "policy_unconfigured", message: "The content service is unavailable." },
+    };
+  }
+}
+
+function idempotencyKey(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "ParameterKey": "Stage",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "EmailWorkerEnabled",
+    "ParameterValue": "false"
+  },
+  {
+    "ParameterKey": "PushWorkerEnabled",
+    "ParameterValue": "false"
+  }
+]

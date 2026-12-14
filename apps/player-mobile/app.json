@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "BrainArena",
+    "slug": "brainarena-player",
+    "scheme": "brainarena",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.brainarena.player"
+    },
+    "android": {
+      "package": "com.brainarena.player"
+    },
+    "plugins": ["expo-notifications"]
+  }
+}

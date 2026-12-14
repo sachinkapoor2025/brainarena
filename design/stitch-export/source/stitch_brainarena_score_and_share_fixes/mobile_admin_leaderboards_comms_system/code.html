@@ -1,0 +1,141 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Admin — Leaderboards, Comms &amp; System — BrainArena Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-surface-container-low" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="bg-deep-ink text-on-deep-ink px-lg py-md flex items-center justify-between">
+      <span class="font-title text-title-md">Comms, RBAC &amp; Cloud</span>
+      <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">PROD</span>
+    </header>
+
+    <main class="p-lg flex flex-col gap-md">
+      <article class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+        <span class="font-label text-label-sm uppercase text-primary">4-ROLE RBAC MATRIX</span>
+        <div class="font-body text-body-sm flex flex-col gap-xs">
+          <span><strong>Content Manager:</strong> Drafts, versions, submit &amp; feedback. Cannot approve own or publish.</span>
+          <span><strong>Reviewer:</strong> Review, approve/reject with reason. Cannot publish.</span>
+          <span><strong>Operations Manager:</strong> Ops, moderation &amp; non-own appeals. No Super Admin recovery/publish.</span>
+          <span><strong>Super Admin:</strong> Prod publish approval, DLQ override, audit recovery &amp; roles.</span>
+        </div>
+      </article>
+
+      <article class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+        <span class="font-label text-label-sm uppercase text-on-surface-variant">POINTSLEDGER &amp; COMMS</span>
+        <p class="font-body text-body-sm">PointsLedger is authoritative (0 drift). SQS + Lambda + Nodemailer + SMTP. AWS budget alerts (50/80/100%) are email-only.</p>
+      </article>
+    </main>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,83 @@
+# Phase 11 Step 3 — GitHub Actions deployment
+
+`.github/workflows/deploy.yml` deploys the SAM stack. CI stays in `.github/workflows/ci.yml`. The deployment workflow does not run on pull requests.
+
+The approved account is `796174527529`. The region is `us-east-1`. The artifact bucket is the existing bucket `aws-sam-cli-managed-default-samclisourcebucket-icf7nqdtcs4r`. The workflow does not create a bucket, an OIDC provider, or an IAM user.
+
+## DEV
+
+A push to `dev` starts the DEV job. The job waits until the CI workflow in `ci.yml` has succeeded for that same commit on a `push` event. A pull-request run does not satisfy the wait. The job then deploys only `brainarena-dev`, using `infrastructure/parameters/dev.json`.
+
+`workflow_run` is not used. GitHub runs that event from the workflow file on the default branch, `main`. This file has to work from `dev`.
+
+## PROD
+
+A merge or push to `main` starts CI again. After that CI run succeeds for the same commit, the production job is prepared. The job is assigned the GitHub Environment `production`, so GitHub does not start the job, and does not configure AWS credentials, until a required reviewer approves it. It then deploys only `brainarena-prod`, using `infrastructure/parameters/prod.json`. Pull requests do not start this job.
+
+Before the first merge to `main`, create the environment by hand:
+
+1. Open **Settings**, then **Environments**, then **New environment**.
+2. Name it `production`. The workflow uses that exact name.
+3. Add required reviewers.
+4. Limit deployment branches to `main`.
+
+Do not create this environment from the workflow, and do not change the repository secrets. If the environment does not exist when a push to `main` arrives, GitHub can create it without reviewers and the deployment can start. Create the reviewers first.
+
+A failed or cancelled CI run does not deploy. This repository change does not create or update `brainarena-prod`.
+
+## Repository secrets
+
+The workflow reads these existing repository secrets:
+
+- `BRAINARENA_AWS_ACCESS_KEY_ID`
+- `BRAINARENA_AWS_SECRET_ACCESS_KEY`
+
+They belong to the IAM user `brainarena-github-deployer`. The YAML does not contain the key values. The region is written in the workflow as `us-east-1` and is not a secret.
+
+## Commands
+
+From the repository root, after `pnpm install --frozen-lockfile`:
+
+```text
+sam validate --lint --template-file infrastructure/template.yaml
+sam build --template-file infrastructure/template.yaml
+```
+
+SAM CLI `1.169.0` is installed in the runner. The build uses `services/api/Makefile`, so the runner needs `make`, Node from `.nvmrc`, and pnpm `12.29.0`.
+
+The parameter file supplies the only overrides. For DEV that is `Stage=dev`, `EmailWorkerEnabled=false`, and `PushWorkerEnabled=false`. PROD uses `Stage=prod` and the same two `false` flags. SMTP and push provider parameters are not passed.
+
+```text
+sam deploy --template-file .aws-sam/build/template.yaml --stack-name brainarena-dev --region us-east-1 --capabilities CAPABILITY_NAMED_IAM --s3-bucket aws-sam-cli-managed-default-samclisourcebucket-icf7nqdtcs4r --no-execute-changeset --no-fail-on-empty-changeset --parameter-overrides Stage=dev EmailWorkerEnabled=false PushWorkerEnabled=false
+```
+
+PROD uses the same command with `--stack-name brainarena-prod` and `Stage=prod`. The workflow does not pass `--resolve-s3` or `--no-confirm-changeset`. `--no-execute-changeset` only prepares the change set.
+
+`scripts/inspect-cloudformation-changeset.mjs` then rejects the change set unless all of these hold:
+
+- The stack name and stack id match the job target.
+- The stage is the job stage, and both worker flags are `false`.
+- Provider parameters stay empty. Masked values are not printed.
+- Every change is an add or a modify of a resource type already in the DEV stack: API Gateway HTTP API and stage, CloudWatch alarms and dashboard, Cognito user pool and client, DynamoDB table, IAM managed policy and role, Lambda function, permission, and event source mapping, log group, and SQS queue.
+- Nothing is deleted or replaced.
+- A DEV change set does not name `brainarena-prod`, and a PROD change set does not name `brainarena-dev`.
+
+When the check passes, the workflow runs `aws cloudformation execute-change-set` for that change set. It polls the change set until execution is complete and the stack is `CREATE_COMPLETE` or `UPDATE_COMPLETE`. A stack waiter alone can return before the new update has started, so the workflow does not use `aws cloudformation wait`. When the check fails, it deletes the unexecuted change set and stops. A rejected first PROD change set also removes the `REVIEW_IN_PROGRESS` stack CloudFormation created for that change set. That is not a deployment.
+
+After a successful deploy, or when SAM reports no changes, the workflow checks the stack status, `GET /health`, the table status, and that both worker flags and both event source mappings are disabled.
+
+## Rollback and a failed deployment
+
+The workflow does not delete a stack that already finished creating. CloudFormation rolls back a failed update. The job then fails, and the stack returns to the last complete template. A failed first create rolls the new stack back and then deletes it, except for resources whose deletion policy is `Retain`. PROD retains the table and the player pool. DEV does not.
+
+Leaving both worker flags at `false` is the way to stop delivery. The workflow does not turn them on. Messages already in a queue remain until they expire: 4 days on a work queue and 14 days on a dead-letter queue.
+
+To redeploy a known commit, push that commit to `dev` for DEV, or merge it to `main` and approve the `production` environment for PROD. Do not rerun a failed job with Actions debug logging enabled.
+
+## Deployment logs
+
+Open the job in the Actions tab. The log shows the stack name, the change-set decision, the stack status, and the public `/health` JSON. It does not show the secret access key. The credentials action masks that value.
+
+Do not enable step debug on a deployment run. Debug logging can print more of the runner environment. Do not copy a log into a pull request or a chat if it contains an unmasked key. A normal log should show the account check and resource names only.
+
+The CI workflow has no AWS credentials and does not deploy.

@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Appeals Workflow &amp; Conflict Guard — BrainArena Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] max-w-[1280px] mx-auto flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside aria-label="Admin sidebar" class="w-60 flex-none bg-deep-ink text-on-deep-ink p-lg flex flex-col justify-between">
+      <div class="flex flex-col gap-lg">
+        <div class="flex items-center justify-between px-sm">
+          <span class="font-title text-title-md text-on-deep-ink">BrainArena Ops</span>
+          <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">PROD</span>
+        </div>
+        <nav class="flex flex-col gap-xs font-body text-body-sm">
+          <a href="#overview" class="rounded-md px-md py-sm text-deep-ink-muted">Overview</a>
+          <a href="#content" class="rounded-md px-md py-sm text-deep-ink-muted">Content Studio</a>
+          <a href="#players" class="rounded-md px-md py-sm text-deep-ink-muted">Players</a>
+          <a href="#moderation" class="rounded-md px-md py-sm text-deep-ink-muted">Moderation</a>
+          <a href="#appeals" class="rounded-md bg-primary text-on-primary px-md py-sm font-bold">Appeals (72h SLA)</a>
+          <a href="#operations" class="rounded-md px-md py-sm text-deep-ink-muted">Operations &amp; Jobs</a>
+          <a href="#audit" class="rounded-md px-md py-sm text-deep-ink-muted">Audit &amp; Integrity</a>
+        </nav>
+      </div>
+      <div class="border-t border-primary/30 pt-md">
+        <span class="block font-title text-body-sm text-on-deep-ink">Marcus Vance</span>
+        <span class="block font-mono text-label-sm text-lime">Role: Operations Manager</span>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col">
+      <header class="bg-surface-container-lowest border-b border-outline px-2xl py-md flex items-center justify-between">
+        <div>
+          <span class="font-mono text-label-sm text-on-surface-variant">Safety / Player Appeals</span>
+          <h1 class="font-title text-title-lg text-on-surface">Appeals Review &amp; 72h SLA</h1>
+        </div>
+        <span class="rounded-sm bg-secondary-container text-on-secondary-container px-md py-xs font-mono text-label-sm">SLA Target: 72h • 1 At Risk</span>
+      </header>
+
+      <main class="p-2xl grid grid-cols-12 gap-xl items-start">
+        <!-- Appeals Queue -->
+        <section class="col-span-6 rounded-lg bg-surface-container-lowest border border-outline overflow-hidden">
+          <div class="grid grid-cols-12 px-lg py-sm bg-surface-container-low font-label text-label-sm uppercase text-on-surface-variant">
+            <span class="col-span-3">Appeal</span>
+            <span class="col-span-3">Player</span>
+            <span class="col-span-3">SLA Remaining</span>
+            <span class="col-span-3 text-right">Status</span>
+          </div>
+          <div class="divide-y divide-outline font-body text-body-sm">
+            <div class="grid grid-cols-12 px-lg py-md bg-primary-container items-center">
+              <span class="col-span-3 font-mono font-bold">APL-712</span>
+              <span class="col-span-3 font-bold">@tara_m</span>
+              <span class="col-span-3 font-mono text-error font-bold">06h 14m</span>
+              <span class="col-span-3 text-right"><span class="rounded-sm bg-secondary text-on-secondary px-xs py-xs font-mono text-label-sm">UNDER_REVIEW</span></span>
+            </div>
+            <div class="grid grid-cols-12 px-lg py-md items-center">
+              <span class="col-span-3 font-mono">APL-713</span>
+              <span class="col-span-3">@dev_r</span>
+              <span class="col-span-3 font-mono">54h 40m</span>
+              <span class="col-span-3 text-right"><span class="rounded-sm bg-primary-container text-on-primary-container px-xs py-xs font-mono text-label-sm">SUBMITTED</span></span>
+            </div>
+            <div class="grid grid-cols-12 px-lg py-md items-center">
+              <span class="col-span-3 font-mono">APL-709</span>
+              <span class="col-span-3">@milo_x</span>
+              <span class="col-span-3 font-mono">Met</span>
+              <span class="col-span-3 text-right"><span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">OVERTURNED</span></span>
+            </div>
+            <div class="grid grid-cols-12 px-lg py-md items-center">
+              <span class="col-span-3 font-mono">APL-706</span>
+              <span class="col-span-3">@zoe_k</span>
+              <span class="col-span-3 font-mono">Met</span>
+              <span class="col-span-3 text-right"><span class="rounded-sm bg-error text-on-error px-xs py-xs font-mono text-label-sm">UPHELD</span></span>
+            </div>
+            <div class="grid grid-cols-12 px-lg py-md items-center">
+              <span class="col-span-3 font-mono">APL-701</span>
+              <span class="col-span-3">@sam_v</span>
+              <span class="col-span-3 font-mono">Met</span>
+              <span class="col-span-3 text-right"><span class="rounded-sm bg-surface-container text-on-surface-variant px-xs py-xs font-mono text-label-sm">CLOSED</span></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Conflict-of-Interest Guard & Decision -->
+        <aside class="col-span-6 rounded-lg bg-surface-container-lowest border border-outline p-xl flex flex-col gap-md">
+          <div class="flex items-center justify-between border-b border-outline pb-sm">
+            <div>
+              <span class="font-mono text-label-sm text-primary">APL-712 • Linked: CASE-4088</span>
+              <h2 class="font-title text-title-md text-on-surface">Appeal by @tara_m</h2>
+            </div>
+            <span class="font-mono text-label-sm text-on-surface-variant">Orig. Moderator: Marcus Vance</span>
+          </div>
+
+          <!-- Conflict of Interest Guard -->
+          <div class="rounded-md bg-secondary-container border border-error p-md flex items-start gap-sm">
+            <span class="material-symbols-outlined text-error">gpp_maybe</span>
+            <div class="font-body text-body-sm text-on-surface">
+              <strong>Conflict-of-Interest Guard Active:</strong> You issued the original action on CASE-4088. Decision buttons are locked for your account. Reassign to another Operations Manager or escalate to Super Admin.
+            </div>
+          </div>
+
+          <!-- Private Attachments -->
+          <div class="rounded-md bg-surface-container-low border border-outline p-md flex flex-col gap-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm uppercase text-on-surface-variant">Private Attachments (2 / 3 max)</span>
+              <span class="font-mono text-label-sm text-on-surface-variant">Max 5MB • 90-day expiry</span>
+            </div>
+            <div class="flex items-center justify-between font-mono text-label-sm bg-surface-container-lowest border border-outline rounded-sm px-sm py-xs">
+              <span>screenshot_context.png (1.4 MB)</span>
+              <span class="text-on-surface-variant">Expires 2027-03-10</span>
+            </div>
+            <div class="flex items-center justify-between font-mono text-label-sm bg-surface-container-lowest border border-outline rounded-sm px-sm py-xs">
+              <span>timeline_note.pdf (420 KB)</span>
+              <span class="text-on-surface-variant">Expires 2027-03-10</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-sm pt-sm border-t border-outline">
+            <button type="button" class="rounded-md bg-deep-ink text-on-deep-ink px-md py-sm font-label text-label-sm">Escalate to Super Admin</button>
+            <div class="flex gap-sm">
+              <button type="button" disabled class="rounded-md bg-surface-container border border-outline text-on-surface-variant px-md py-sm font-label text-label-sm cursor-not-allowed">Uphold (Locked)</button>
+              <button type="button" disabled class="rounded-md bg-surface-container border border-outline text-on-surface-variant px-md py-sm font-label text-label-sm cursor-not-allowed">Overturn (Locked)</button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

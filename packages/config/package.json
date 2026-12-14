@@ -1,0 +1,24 @@
+{
+  "name": "@brainarena/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared TypeScript, ESLint, and Prettier presets for the BrainArena workspace.",
+  "exports": {
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/react-native.json": "./tsconfig/react-native.json",
+    "./tsconfig/next.json": "./tsconfig/next.json",
+    "./eslint/base.js": "./eslint/base.js"
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "10.2.0",
+    "typescript": "catalog:",
+    "typescript-eslint": "8.75.0"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  }
+}

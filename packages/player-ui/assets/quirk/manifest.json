@@ -1,0 +1,167 @@
+{
+  "summary": [
+    {
+      "hash": "ddfb61b2c060",
+      "filename": "quirk-ddfb61b2c060.png",
+      "bytes": 1023260,
+      "alts": [
+        "Quirk AI helper",
+        "Quirk exploring zones",
+        "Quirk thinking about clues",
+        "Quirk walking through the solution",
+        "Quirk thinking"
+      ]
+    },
+    {
+      "hash": "f56e5f54f6cc",
+      "filename": "quirk-f56e5f54f6cc.png",
+      "bytes": 853072,
+      "alts": ["Quirk encouraging", "Quirk encouraging you to try again"]
+    },
+    {
+      "hash": "019ebca26e9f",
+      "filename": "quirk-019ebca26e9f.png",
+      "bytes": 977693,
+      "alts": ["Quirk saving guest progress", "Quirk mascot", "Quirk in browser edition"]
+    }
+  ],
+  "references": [
+    {
+      "screen": "achievements",
+      "alt": "Quirk with achievement badges",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "ai_helper_settings",
+      "alt": "Quirk AI helper",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "challenge_completion_points",
+      "alt": "Quirk celebrating victory",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "desktop_challenge_hints_feedback",
+      "alt": "Quirk encouraging",
+      "kind": "extracted",
+      "hash": "f56e5f54f6cc"
+    },
+    {
+      "screen": "desktop_completion_points",
+      "alt": "Quirk celebrating victory",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "desktop_home_dashboard",
+      "alt": "Quirk cheering",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "desktop_leaderboard",
+      "alt": "Quirk celebrating your rank",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "desktop_player_guest_entry_sign_in_registration",
+      "alt": "Quirk mascot",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "desktop_player_guest_session_progress_transfer",
+      "alt": "Quirk saving guest progress",
+      "kind": "extracted",
+      "hash": "019ebca26e9f"
+    },
+    {
+      "screen": "desktop_welcome_sign_in",
+      "alt": "Quirk welcoming you",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "game_zone_discovery",
+      "alt": "Quirk exploring zones",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "hint_interaction",
+      "alt": "Quirk thinking about clues",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "home_dashboard",
+      "alt": "Quirk cheering for today&#39;s case",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "incorrect_answer_feedback",
+      "alt": "Quirk encouraging you to try again",
+      "kind": "extracted",
+      "hash": "f56e5f54f6cc"
+    },
+    {
+      "screen": "player_guest_entry_sign_in_registration",
+      "alt": "Quirk mascot",
+      "kind": "extracted",
+      "hash": "019ebca26e9f"
+    },
+    {
+      "screen": "player_guest_session_progress_transfer",
+      "alt": "Quirk saving guest progress",
+      "kind": "extracted",
+      "hash": "019ebca26e9f"
+    },
+    {
+      "screen": "responsive_web_desktop_browser",
+      "alt": "Quirk in browser edition",
+      "kind": "extracted",
+      "hash": "019ebca26e9f"
+    },
+    {
+      "screen": "responsive_web_mobile_browser",
+      "alt": "Quirk mascot",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "solution_reveal",
+      "alt": "Quirk walking through the solution",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "tablet_challenge_hints",
+      "alt": "Quirk thinking",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "tablet_game_zone_discovery",
+      "alt": "Quirk exploring zones",
+      "kind": "extracted",
+      "hash": "ddfb61b2c060"
+    },
+    {
+      "screen": "tablet_home_dashboard",
+      "alt": "Quirk mascot",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "tablet_player_guest_entry_sign_in_registration",
+      "alt": "Quirk mascot",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "tablet_player_guest_session_progress_transfer",
+      "alt": "Quirk saving guest progress",
+      "kind": "remote-unusable"
+    },
+    {
+      "screen": "welcome_onboarding",
+      "alt": "Quirk mascot waving hello",
+      "kind": "remote-unusable"
+    }
+  ]
+}

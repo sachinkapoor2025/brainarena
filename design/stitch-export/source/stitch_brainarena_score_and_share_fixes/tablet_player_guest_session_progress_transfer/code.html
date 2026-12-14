@@ -1,0 +1,166 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tablet Player — Guest Session &amp; Progress Transfer — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] max-w-[834px] mx-auto px-2xl py-xl flex flex-col gap-xl bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <header class="flex items-center justify-between border-b border-outline pb-md">
+      <h1 class="font-headline text-headline-md text-on-surface">Guest Progress Transfer</h1>
+      <span class="rounded-full bg-lime text-on-lime px-md py-xs font-label text-label-sm">IDEMPOTENT SERVER MERGE</span>
+    </header>
+
+    <main class="grid grid-cols-12 gap-xl items-start">
+      <section class="col-span-6 flex flex-col gap-lg">
+        <div class="rounded-2xl bg-deep-ink text-on-deep-ink p-xl flex items-center gap-md shadow-lg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD50IQO6pSBJ8IPklKCx5rHEOYGxdOXCIIBy6giU_U3ZPOcbRkZse6iAopDPhSEuMdYtc297p-YjTnWN_lS1bE5fP8iiDeXaCzIcLeBSYM63b39CFsQomCHtT0HiOqzitMI1btE6d_Cs2MdKADP-ZwxxnT1XcYzo73p_NmOUSIJd3DF4TWkUqUQ7RSct_OHDp3sixJ6HMFvo3QyMB5E-g7X92AbW4AButJUfvD2jZBplfNie6Eegw" alt="Quirk saving guest progress" class="w-16 h-16 rounded-xl object-cover border border-lime">
+          <div>
+            <span class="font-label text-label-sm uppercase text-lime">GUEST LEDGER · +185 PTS</span>
+            <h2 class="font-headline text-title-lg text-on-deep-ink">2 Challenges Eligible</h2>
+            <p class="font-body text-body-sm text-deep-ink-muted">Duplicate challenge rewards are prevented.</p>
+          </div>
+        </div>
+        <article class="rounded-xl bg-surface-container-lowest border border-electric-violet p-xl flex flex-col gap-md">
+          <span class="font-label text-label-sm uppercase text-primary">EMAIL VERIFIED · CONFIRM MERGE</span>
+          <div class="flex justify-between font-body text-body-sm"><span>The Missing Mango Cake</span><strong class="font-mono">+85 pts</strong></div>
+          <div class="flex justify-between font-body text-body-sm"><span>Neon Bridge Riddle</span><strong class="font-mono">+100 pts</strong></div>
+          <button type="button" class="min-h-[48px] w-full rounded-full bg-secondary text-on-secondary font-label text-label-lg shadow-[0_4px_0_#C2410C]">Confirm &amp; Transfer Progress</button>
+        </article>
+      </section>
+
+      <section class="col-span-6 flex flex-col gap-sm">
+        <div class="rounded-xl bg-surface-container-lowest border border-outline p-md flex justify-between items-center">
+          <span class="font-body text-body-sm">1. Pending → Processing</span>
+          <span class="rounded-full bg-tertiary-container text-on-tertiary-container px-sm py-xs font-mono text-label-sm">DEDUPLICATING</span>
+        </div>
+        <div class="rounded-xl bg-surface-container-lowest border-2 border-success p-md flex justify-between items-center">
+          <span class="font-body text-body-sm font-bold text-success">2. Completed (+185 pts)</span>
+          <span class="rounded-full bg-success text-on-success px-sm py-xs font-mono text-label-sm">COMPLETED</span>
+        </div>
+        <div class="rounded-xl bg-secondary-container border border-error p-md flex justify-between items-center">
+          <span class="font-body text-body-sm text-error">3. Failed · Safe Retry Available</span>
+          <button type="button" class="min-h-[44px] rounded-full bg-error text-on-error px-md font-label text-label-sm">Retry</button>
+        </div>
+        <div class="rounded-xl bg-surface-container-lowest border border-outline p-md flex justify-between items-center">
+          <span class="font-body text-body-sm">4. Already Transferred</span>
+          <span class="rounded-full bg-primary-container text-on-primary-container px-sm py-xs font-mono text-label-sm">BLOCKED</span>
+        </div>
+        <div class="rounded-xl bg-surface-container-lowest border border-outline p-md flex justify-between items-center">
+          <span class="font-body text-body-sm">5. Guest Session Expired (30d)</span>
+          <span class="rounded-full bg-surface-container text-on-surface-variant px-sm py-xs font-mono text-label-sm">EXPIRED</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

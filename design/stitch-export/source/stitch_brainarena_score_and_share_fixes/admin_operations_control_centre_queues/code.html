@@ -1,0 +1,248 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Operations, Queues &amp; Background Jobs — BrainArena Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] max-w-[1280px] mx-auto flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside aria-label="Admin sidebar" class="w-60 flex-none bg-deep-ink text-on-deep-ink p-lg flex flex-col justify-between">
+      <div class="flex flex-col gap-lg">
+        <div class="flex items-center justify-between px-sm">
+          <span class="font-title text-title-md text-on-deep-ink">BrainArena Ops</span>
+          <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">PROD</span>
+        </div>
+        <nav class="flex flex-col gap-xs font-body text-body-sm">
+          <a href="#overview" class="rounded-md px-md py-sm text-deep-ink-muted">Overview</a>
+          <a href="#content" class="rounded-md px-md py-sm text-deep-ink-muted">Content Studio</a>
+          <a href="#players" class="rounded-md px-md py-sm text-deep-ink-muted">Players</a>
+          <a href="#moderation" class="rounded-md px-md py-sm text-deep-ink-muted">Moderation</a>
+          <a href="#operations" class="rounded-md bg-primary text-on-primary px-md py-sm font-bold">Operations &amp; Jobs</a>
+          <a href="#dlq" class="rounded-md px-md py-sm text-deep-ink-muted">DLQ &amp; Recovery</a>
+          <a href="#audit" class="rounded-md px-md py-sm text-deep-ink-muted">Audit &amp; Integrity</a>
+        </nav>
+      </div>
+      <div class="border-t border-primary/30 pt-md">
+        <span class="block font-title text-body-sm text-on-deep-ink">Elena Rostova</span>
+        <span class="block font-mono text-label-sm text-lime">Role: Super Admin</span>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col">
+      <header class="bg-surface-container-lowest border-b border-outline px-2xl py-md flex items-center justify-between">
+        <div>
+          <span class="font-mono text-label-sm text-on-surface-variant">Infrastructure / SQS &amp; Lambda Workers</span>
+          <h1 class="font-title text-title-lg text-on-surface">Operations &amp; Background Jobs</h1>
+        </div>
+        <span class="font-mono text-label-sm text-on-surface-variant">Execution History: Latest 5 / 30-day retention</span>
+      </header>
+
+      <main class="p-2xl flex flex-col gap-xl">
+        <!-- 3 Queues Telemetry -->
+        <section class="grid grid-cols-3 gap-lg">
+          <div class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm uppercase text-primary">Critical Queue</span>
+              <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">HEALTHY</span>
+            </div>
+            <span class="font-title text-headline-md tabular-nums">Depth: 4</span>
+            <span class="font-mono text-label-sm text-on-surface-variant">Oldest Age: 1.2s • Lambda p95: 142ms • Errors: 0</span>
+          </div>
+          <div class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm uppercase text-on-surface-variant">Standard Queue</span>
+              <span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">HEALTHY</span>
+            </div>
+            <span class="font-title text-headline-md tabular-nums">Depth: 38</span>
+            <span class="font-mono text-label-sm text-on-surface-variant">Oldest Age: 6.8s • Lambda p95: 310ms • Errors: 1</span>
+          </div>
+          <div class="rounded-lg bg-surface-container-lowest border border-outline p-lg flex flex-col gap-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm uppercase text-on-surface-variant">Analytics Queue</span>
+              <span class="rounded-sm bg-secondary text-on-secondary px-xs py-xs font-mono text-label-sm">DLQ: 2</span>
+            </div>
+            <span class="font-title text-headline-md tabular-nums">Depth: 112</span>
+            <span class="font-mono text-label-sm text-on-surface-variant">Oldest Age: 19s • Lambda p95: 540ms • Errors: 2</span>
+          </div>
+        </section>
+
+        <!-- Job List & Latest 5 Execution Records -->
+        <div class="grid grid-cols-12 gap-xl items-start">
+          <section class="col-span-7 rounded-lg bg-surface-container-lowest border border-outline overflow-hidden">
+            <div class="grid grid-cols-12 px-lg py-sm bg-surface-container-low font-label text-label-sm uppercase text-on-surface-variant">
+              <span class="col-span-3">Job ID</span>
+              <span class="col-span-3">Type</span>
+              <span class="col-span-3">Correlation ID</span>
+              <span class="col-span-3 text-right">Status</span>
+            </div>
+            <div class="divide-y divide-outline font-body text-body-sm">
+              <div class="grid grid-cols-12 px-lg py-md bg-primary-container items-center">
+                <span class="col-span-3 font-mono font-bold">job_88412</span>
+                <span class="col-span-3">MasteryRecalc</span>
+                <span class="col-span-3 font-mono text-label-sm">cor_91a0f</span>
+                <span class="col-span-3 text-right"><span class="rounded-sm bg-error text-on-error px-xs py-xs font-mono text-label-sm">FAILED</span></span>
+              </div>
+              <div class="grid grid-cols-12 px-lg py-md items-center">
+                <span class="col-span-3 font-mono">job_88415</span>
+                <span class="col-span-3">SeasonRollover</span>
+                <span class="col-span-3 font-mono text-label-sm">cor_91b12</span>
+                <span class="col-span-3 text-right"><span class="rounded-sm bg-primary-container text-on-primary-container px-xs py-xs font-mono text-label-sm">PROCESSING</span></span>
+              </div>
+              <div class="grid grid-cols-12 px-lg py-md items-center">
+                <span class="col-span-3 font-mono">job_88416</span>
+                <span class="col-span-3">EmailDigest</span>
+                <span class="col-span-3 font-mono text-label-sm">cor_91c04</span>
+                <span class="col-span-3 text-right"><span class="rounded-sm bg-surface-container text-on-surface-variant px-xs py-xs font-mono text-label-sm">PENDING</span></span>
+              </div>
+              <div class="grid grid-cols-12 px-lg py-md items-center">
+                <span class="col-span-3 font-mono">job_88410</span>
+                <span class="col-span-3">LedgerSync</span>
+                <span class="col-span-3 font-mono text-label-sm">cor_90f88</span>
+                <span class="col-span-3 text-right"><span class="rounded-sm bg-success text-on-success px-xs py-xs font-mono text-label-sm">COMPLETED</span></span>
+              </div>
+            </div>
+          </section>
+
+          <aside class="col-span-5 rounded-lg bg-surface-container-lowest border border-outline p-xl flex flex-col gap-md">
+            <div class="border-b border-outline pb-sm">
+              <span class="font-mono text-label-sm text-primary">job_88412 • Parent Job ID: job_88400</span>
+              <h2 class="font-title text-title-md text-on-surface">Latest 5 Execution Records</h2>
+            </div>
+            <div class="flex flex-col gap-xs font-mono text-label-sm">
+              <div class="flex justify-between rounded-sm bg-secondary-container px-sm py-xs">
+                <span>#5 • 2026-12-10 14:18 UTC</span>
+                <span class="text-error font-bold">FAILED (412ms)</span>
+              </div>
+              <div class="flex justify-between rounded-sm bg-surface-container-low px-sm py-xs">
+                <span>#4 • 2026-12-10 14:16 UTC</span>
+                <span class="text-error">RETRY_TIMEOUT (2004ms)</span>
+              </div>
+              <div class="flex justify-between rounded-sm bg-surface-container-low px-sm py-xs">
+                <span>#3 • 2026-12-10 14:14 UTC</span>
+                <span class="text-error">RETRY_TIMEOUT (2001ms)</span>
+              </div>
+              <div class="flex justify-between rounded-sm bg-surface-container-low px-sm py-xs">
+                <span>#2 • 2026-12-10 12:00 UTC</span>
+                <span class="text-success">COMPLETED (280ms)</span>
+              </div>
+              <div class="flex justify-between rounded-sm bg-surface-container-low px-sm py-xs">
+                <span>#1 • 2026-12-10 06:00 UTC</span>
+                <span class="text-success">COMPLETED (265ms)</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

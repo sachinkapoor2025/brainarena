@@ -1,0 +1,215 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Desktop Leaderboard — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] max-w-[1280px] mx-auto px-3xl py-2xl flex flex-col gap-2xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <header class="flex items-center justify-between gap-xl pb-lg border-b border-outline-variant">
+      <div class="flex items-center gap-md">
+        <span class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-electric-violet text-on-electric-violet">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">bolt</span>
+        </span>
+        <div>
+          <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">BrainArena Rankings</h1>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">One common points ledger · Season &amp; All Time</p>
+        </div>
+      </div>
+
+      <nav aria-label="Desktop navigation" class="flex items-center gap-lg">
+        <a href="#home" class="font-label text-label-md text-on-surface-variant">Home</a>
+        <a href="#explore" class="font-label text-label-md text-on-surface-variant">Explore Zones</a>
+        <a href="#ranks" class="font-label text-label-md text-primary">Leaderboards</a>
+        <a href="#profile" class="font-label text-label-md text-on-surface-variant">Profile</a>
+      </nav>
+
+      <div class="flex items-center gap-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDPqHoTfUgMzsu8g_kQCKO30ijvQux-nsBWAV-UDW4VBZR0ahRsrZcEoJDZ0SrFhhQjjIh0sBE8b0mWkU9S13JShDIfpOL9ImVamE2s0JVC8RN10Ad8-6uLql6j_sZ5et1tZz6F7FhNVKh96mFuRKijtfvccSEM5TaWucKW-E5X9FsMsJZ3_aylulur0_EnGv1GMULasl_ReZZ-FyhkQLTfFZMRoOgI4omcMkQhq5xM56U_sGrHUg" alt="Ananya Rao" class="w-10 h-10 rounded-full object-cover border-2 border-electric-violet">
+        <span class="font-title text-title-md text-on-surface tabular-nums">12,480 pts</span>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-12 gap-2xl items-start">
+      <section class="col-span-8 flex flex-col gap-xl">
+        <div class="flex items-center justify-between gap-md">
+          <div class="flex gap-sm">
+            <span class="rounded-full bg-deep-ink text-on-deep-ink px-xl py-sm font-label text-label-md">World</span>
+            <span class="rounded-full bg-surface-container-lowest border border-outline px-xl py-sm font-label text-label-md text-on-surface-variant">Country (India · #212)</span>
+          </div>
+          <div class="flex gap-sm">
+            <span class="rounded-full bg-primary text-on-primary px-lg py-sm font-label text-label-sm">Season</span>
+            <span class="rounded-full bg-surface-container-lowest border border-outline px-lg py-sm font-label text-label-sm text-on-surface-variant">All Time</span>
+          </div>
+        </div>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden shadow-sm">
+          <div class="grid grid-cols-12 px-xl py-md bg-surface-container-low font-label text-label-sm uppercase text-on-surface-variant">
+            <span class="col-span-2">Rank</span>
+            <span class="col-span-5">Player</span>
+            <span class="col-span-3">Country</span>
+            <span class="col-span-2 text-right">Season Pts</span>
+          </div>
+          <div class="divide-y divide-outline-variant">
+            <div class="grid grid-cols-12 px-xl py-lg items-center">
+              <span class="col-span-2 font-headline text-title-lg text-primary tabular-nums">#1</span>
+              <span class="col-span-5 font-title text-title-md text-on-surface">Sora K.</span>
+              <span class="col-span-3 font-body text-body-md text-on-surface-variant">Japan</span>
+              <span class="col-span-2 text-right font-headline text-title-md text-on-surface tabular-nums">19,140</span>
+            </div>
+            <div class="grid grid-cols-12 px-xl py-lg items-center">
+              <span class="col-span-2 font-headline text-title-lg text-on-surface tabular-nums">#2</span>
+              <span class="col-span-5 font-title text-title-md text-on-surface">Mateo S.</span>
+              <span class="col-span-3 font-body text-body-md text-on-surface-variant">Mexico</span>
+              <span class="col-span-2 text-right font-headline text-title-md text-on-surface tabular-nums">18,320</span>
+            </div>
+            <div class="grid grid-cols-12 px-xl py-lg items-center">
+              <span class="col-span-2 font-headline text-title-lg text-on-surface tabular-nums">#3</span>
+              <span class="col-span-5 font-title text-title-md text-on-surface">Nadia B.</span>
+              <span class="col-span-3 font-body text-body-md text-on-surface-variant">France</span>
+              <span class="col-span-2 text-right font-headline text-title-md text-on-surface tabular-nums">17,980</span>
+            </div>
+            <div class="grid grid-cols-12 px-xl py-lg items-center bg-primary-container">
+              <span class="col-span-2 font-headline text-title-lg text-primary tabular-nums">#3,412</span>
+              <span class="col-span-5 font-title text-title-md text-on-primary-container">Ananya Rao (You)</span>
+              <span class="col-span-3 font-body text-body-md text-on-primary-container">India (Registered)</span>
+              <span class="col-span-2 text-right font-headline text-title-md text-on-primary-container tabular-nums">12,480</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <aside class="col-span-4 flex flex-col gap-xl">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-2xl bg-deep-ink text-on-deep-ink p-xl flex flex-col gap-md shadow-lg">
+          <div class="flex items-center gap-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAq9n1Ho94QJGf6-cZhJgRUsuZ1NI_J0J3ngoe6Rmzk2vHApf7n0q02wMEttg18D22mvXVtDAkf1scyWjA2uY4HfDdPaOntnqVIkia4Cp9_d5vspABtS2DBVVUTRhdfFN0z1H2RTlNHH6JrWxZ0wGqnIq8PqClX2dnbopEizODgfCrDMV1Mkn34bHM6zYc5o2pTvwmqrfchOU0xPiMwn3REiRr7N1psj1yism4fAA08D7y6-074gJw1Lw" alt="Quirk celebrating your rank" class="w-16 h-16 rounded-xl object-cover flex-none border border-lime">
+            <div>
+              <span class="font-label text-label-sm uppercase text-lime" data-design-text-token="label-sm">YOUR LEDGER</span>
+              <h2 class="font-headline text-headline-md text-on-deep-ink tabular-nums" data-design-text-token="headline-md">12,480 pts</h2>
+            </div>
+          </div>
+          <p class="font-body text-body-sm text-deep-ink-muted" data-design-text-token="body-sm">
+            Latest ranked score: +85 pts from The Missing Mango Cake (1st wrong free, 1 hint −15).
+          </p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-xl flex flex-col gap-sm">
+          <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Scoring Rules</h3>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+            100 max (60 base + 40 bonus). Hints −15 each (max 2). 1st miss free, +5 per extra miss. Reveals &amp; replays earn 0 pts.
+          </p>
+        </article>
+      </aside>
+    </div>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Challenge Completion &amp; Points — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <main class="min-h-[884px] max-w-[390px] mx-auto px-xl py-xl flex flex-col justify-between gap-lg bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="flex items-center justify-between gap-md">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close completion" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-lowest border border-outline text-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+      </button>
+      <span class="inline-flex items-center rounded-full bg-success text-on-success px-md py-xs" data-component-id="badge-success" data-component-type="badge" data-component-variant="success">
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">CASE CRACKED</span>
+      </span>
+      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">RANKED</span>
+    </header>
+
+    <section class="rounded-2xl bg-deep-ink text-on-deep-ink p-xl flex flex-col items-center text-center gap-md shadow-xl">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrAq9n1Ho94QJGf6-cZhJgRUsuZ1NI_J0J3ngoe6Rmzk2vHApf7n0q02wMEttg18D22mvXVtDAkf1scyWjA2uY4HfDdPaOntnqVIkia4Cp9_d5vspABtS2DBVVUTRhdfFN0z1H2RTlNHH6JrWxZ0wGqnIq8PqClX2dnbopEizODgfCrDMV1Mkn34bHM6zYc5o2pTvwmqrfchOU0xPiMwn3REiRr7N1psj1yism4fAA08D7y6-074gJw1Lw" alt="Quirk celebrating victory" class="w-36 h-36 rounded-2xl object-cover border-2 border-lime">
+      <span class="font-label text-label-sm uppercase text-lime" data-design-text-token="label-sm">THE MISSING MANGO CAKE</span>
+      <h1 class="font-display text-display-lg-mobile text-lime tabular-nums" data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile">+85 pts</h1>
+      <p class="font-body text-body-sm text-deep-ink-muted" data-design-text-token="body-sm">
+        Added once to your Season &amp; All Time ledger (12,480 pts).
+      </p>
+    </section>
+
+    <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-lg flex flex-col gap-sm">
+      <h2 class="font-label text-label-md uppercase text-on-surface-variant" data-design-text-token="label-md">SCORE BREAKDOWN</h2>
+      <div class="flex items-center justify-between font-body text-body-md">
+        <span class="text-on-surface-variant">Base points</span>
+        <span class="font-bold text-on-surface tabular-nums">+60</span>
+      </div>
+      <div class="flex items-center justify-between font-body text-body-md">
+        <span class="text-on-surface-variant">Bonus (40 − 15 for 1 hint)</span>
+        <span class="font-bold text-success tabular-nums">+25</span>
+      </div>
+      <div class="flex items-center justify-between font-body text-body-sm border-t border-outline-variant pt-sm">
+        <span class="text-on-surface-variant">1st wrong answer (free)</span>
+        <span class="font-bold text-on-surface-variant tabular-nums">0</span>
+      </div>
+    </article>
+
+    <footer class="flex flex-col gap-sm">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-sm rounded-full bg-secondary text-on-secondary px-2xl py-md shadow-[0_5px_0_#C2410C]">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">share</span>
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Share Result</span>
+      </button>
+      <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full inline-flex items-center justify-center rounded-full bg-surface-container-lowest border border-outline px-xl py-md">
+        <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Replay for Practice (0 pts)</span>
+      </button>
+    </footer>
+  </main>
+
+
+</body></html>

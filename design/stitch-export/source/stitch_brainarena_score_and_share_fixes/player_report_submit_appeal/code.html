@@ -1,0 +1,210 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Player — Reporting &amp; Moderation Appeals — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <main class="min-h-[884px] max-w-[390px] mx-auto px-lg py-xl flex flex-col gap-lg bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="flex items-center justify-between gap-md">
+      <button type="button" aria-label="Back" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline text-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 class="font-headline text-title-lg text-on-surface">Report &amp; Appeal</h1>
+      <span class="rounded-full bg-tertiary-container text-on-tertiary-container px-md py-xs font-label text-label-sm">72H SLA</span>
+    </header>
+
+    <nav aria-label="Moderation journey" class="grid grid-cols-3 gap-xs rounded-xl bg-surface-container-low p-xs border border-outline">
+      <button type="button" onclick="showTab(&#39;report&#39;)" data-tab="report" class="min-h-[44px] rounded-lg bg-deep-ink text-on-deep-ink px-xs font-label text-label-sm">1. Report</button>
+      <button type="button" onclick="showTab(&#39;status&#39;)" data-tab="status" class="min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm">2. Decision</button>
+      <button type="button" onclick="showTab(&#39;appeal&#39;)" data-tab="appeal" class="min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm">3. Appeal</button>
+    </nav>
+
+    <!-- TAB 1: Initial Reporting Flow -->
+    <section id="tab-report" class="flex flex-col gap-md">
+      <article class="rounded-xl bg-surface-container-lowest border border-outline p-lg flex flex-col gap-sm">
+        <span class="font-label text-label-sm uppercase text-primary">REPORT CONTENT OR PROFILE</span>
+        <div class="grid grid-cols-3 gap-xs font-label text-label-sm">
+          <span class="rounded-lg bg-primary-container text-on-primary-container p-sm text-center">Profile</span>
+          <span class="rounded-lg bg-surface-container-low p-sm text-center">Display Name</span>
+          <span class="rounded-lg bg-surface-container-low p-sm text-center">Idea / Post</span>
+        </div>
+        <label class="flex flex-col gap-xs">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Reason</span>
+          <select class="min-h-[44px] rounded-xl border border-outline bg-surface-container-lowest px-md font-body text-body-sm">
+            <option>Harassment or Abuse</option>
+            <option>Spam or Promo Links</option>
+            <option>Spoiler / Inappropriate Bio</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-xs">
+          <span class="font-label text-label-sm uppercase text-on-surface-variant">Optional Explanation</span>
+          <textarea rows="2" class="rounded-xl border border-outline p-md font-body text-body-sm">Repeated spam links in Idea Lab.</textarea>
+        </label>
+        <button type="button" onclick="showTab(&#39;status&#39;)" class="min-h-[48px] w-full rounded-full bg-secondary text-on-secondary font-label text-label-lg shadow-[0_4px_0_#C2410C]">Review &amp; Submit Report</button>
+      </article>
+      <div class="rounded-xl bg-surface-container-lowest border border-success p-md">
+        <span class="block font-label text-label-sm uppercase text-success">REPORT SUBMITTED · #RPT-8821</span>
+        <span class="font-body text-body-sm text-on-surface-variant">Status: OPEN · Our safety team will review it.</span>
+      </div>
+    </section>
+
+    <!-- TAB 2: Moderation Decision & Appeal Eligibility -->
+    <section id="tab-status" class="hidden flex-col gap-md">
+      <article class="rounded-xl bg-surface-container-lowest border border-error p-lg flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm uppercase text-error">DECISION NOTICE · 24H RESTRICTION</span>
+          <span class="rounded-full bg-primary-container text-on-primary-container px-sm py-xs font-label text-label-sm">ELIGIBLE</span>
+        </div>
+        <h2 class="font-title text-title-md">Case #CASE-4088</h2>
+        <p class="font-body text-body-sm text-on-surface-variant">You are eligible to submit one appeal. A different moderator reviews within 72 hours (outcome not guaranteed).</p>
+        <button type="button" onclick="showTab(&#39;appeal&#39;)" class="min-h-[44px] w-full rounded-full bg-primary text-on-primary font-label text-label-md">Start Appeal</button>
+      </article>
+    </section>
+
+    <!-- TAB 3: Appeal Submission + Attachments (Max 3, 5MB, JPEG/PNG/WebP/PDF) -->
+    <section id="tab-appeal" class="hidden flex-col gap-md">
+      <article class="rounded-xl bg-surface-container-lowest border border-outline p-lg flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md">Submit Appeal</h2>
+          <span class="font-mono text-label-sm text-primary">72h SLA</span>
+        </div>
+        <textarea rows="3" class="rounded-xl border border-outline p-md font-body text-body-sm">My bio only quoted a Mystery Zone clue.</textarea>
+        <div class="rounded-lg bg-surface-container-low border border-outline p-md">
+          <span class="block font-label text-label-sm">Attachments (1 / 3 max · 5 MB each)</span>
+          <span class="block font-body text-body-sm text-on-surface-variant">Allowed: JPEG, PNG, WebP, PDF</span>
+        </div>
+        <div class="rounded-lg bg-secondary-container border border-error p-sm font-body text-body-sm text-error">
+          Validation Error Example: File exceeds 5 MB or unsupported format.
+        </div>
+        <button type="button" class="min-h-[48px] w-full rounded-full bg-secondary text-on-secondary font-label text-label-lg shadow-[0_4px_0_#C2410C]">Submit Appeal</button>
+      </article>
+      <div class="rounded-xl bg-surface-container-lowest border border-success p-md">
+        <span class="block font-label text-label-sm uppercase text-success">APPEAL SUBMITTED · #APL-2026-084</span>
+        <span class="font-body text-body-sm text-on-surface-variant">Status: UNDER REVIEW · Decision within 72 hours.</span>
+      </div>
+    </section>
+  </main>
+  <script>
+    function showTab(name) {
+      ['report','status','appeal'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('flex', t === name);
+        const btn = document.querySelector('[data-tab="' + t + '"]');
+        btn.className = t === name
+          ? 'min-h-[44px] rounded-lg bg-deep-ink text-on-deep-ink px-xs font-label text-label-sm'
+          : 'min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm';
+      });
+    }
+  </script>
+
+
+</body></html>

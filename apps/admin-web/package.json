@@ -1,0 +1,31 @@
+{
+  "name": "@brainarena/admin-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "next typegen && tsc --noEmit --pretty false",
+    "lint": "eslint .",
+    "test": "node --experimental-strip-types --test src/environment.test.ts src/admin-proxy-auth.test.ts src/shell.test.ts src/presentation.test.ts src/moderation-state.test.ts"
+  },
+  "dependencies": {
+    "@brainarena/api": "workspace:*",
+    "@brainarena/shared-types": "workspace:*",
+    "@brainarena/shared-validation": "workspace:*",
+    "@brainarena/ui-tokens": "workspace:*",
+    "next": "16.5.1",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@brainarena/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "19.3.0",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

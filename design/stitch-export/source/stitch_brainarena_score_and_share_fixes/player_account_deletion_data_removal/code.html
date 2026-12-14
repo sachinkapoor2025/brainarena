@@ -1,0 +1,200 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Player — Account Deletion &amp; Grace Period — BrainArena 2.0</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#5A32E6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAE3FF',
+        'on-primary-container': '#211B38',
+        'secondary': '#FF7043',
+        'on-secondary': '#211B38',
+        'secondary-container': '#FFE4DA',
+        'on-secondary-container': '#211B38',
+        'tertiary': '#00C9D8',
+        'on-tertiary': '#211B38',
+        'tertiary-container': '#E6FAFB',
+        'on-tertiary-container': '#211B38',
+        'surface': '#FFF8F0',
+        'on-surface': '#211B38',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6EFE6',
+        'surface-container': '#EFE6DA',
+        'surface-container-high': '#E6DCCD',
+        'on-surface-variant': '#4A435E',
+        'outline': '#DCD1C0',
+        'outline-variant': '#EFE6DA',
+        'electric-violet': '#7047FF',
+        'on-electric-violet': '#FFFFFF',
+        'deep-ink': '#211B38',
+        'on-deep-ink': '#FFFFFF',
+        'deep-ink-muted': '#DCD6EE',
+        'lime': '#C6F36B',
+        'on-lime': '#211B38',
+        'funny-yellow': '#FFD23F',
+        'idea-pink': '#FF5FA2',
+        'puzzle-blue': '#2F6BFF',
+        'success': '#0F6B4F',
+        'on-success': '#FFFFFF',
+        'error': '#B3400F',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        '4xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '800' }],
+        'title-lg': ['20px', { lineHeight: '26px', fontWeight: '800' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '800' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '800' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'pop': '280ms',
+        'float': '4000ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'pop': '0ms',
+        'float': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'pop': 'cubic-bezier(0.2, 0.9, 0.3, 1.25)',
+        'float': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <main class="min-h-[884px] max-w-[390px] mx-auto px-lg py-xl flex flex-col gap-lg bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="flex items-center justify-between gap-md">
+      <button type="button" aria-label="Back to Settings" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline text-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 class="font-headline text-title-lg text-on-surface">Account Deletion</h1>
+      <span class="w-11"></span>
+    </header>
+
+    <nav aria-label="Deletion lifecycle" class="grid grid-cols-3 gap-xs rounded-xl bg-surface-container-low p-xs border border-outline">
+      <button type="button" onclick="showTab(&#39;request&#39;)" data-tab="request" class="min-h-[44px] rounded-lg bg-deep-ink text-on-deep-ink px-xs font-label text-label-sm">1. Request</button>
+      <button type="button" onclick="showTab(&#39;pending&#39;)" data-tab="pending" class="min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm">2. Grace/Cancel</button>
+      <button type="button" onclick="showTab(&#39;final&#39;)" data-tab="final" class="min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm">3. Completed</button>
+    </nav>
+
+    <!-- TAB 1: Consequences, Re-Auth & Explicit Final Confirmation -->
+    <section id="tab-request" class="flex flex-col gap-md">
+      <article class="rounded-xl bg-surface-container-lowest border-2 border-error p-lg flex flex-col gap-sm">
+        <div class="flex items-center gap-sm text-error">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">warning</span>
+          <h2 class="font-headline text-title-lg text-error">What Deletion Removes</h2>
+        </div>
+        <ul class="flex flex-col gap-xs font-body text-body-sm text-on-surface">
+          <li>• Public profile &amp; World/Country leaderboard visibility removed.</li>
+          <li>• Active device sessions revoked when finalized.</li>
+          <li>• Eligible data deleted or anonymised per retention rules.</li>
+        </ul>
+      </article>
+      <article class="rounded-xl bg-surface-container-lowest border border-outline p-lg flex flex-col gap-sm">
+        <span class="font-label text-label-sm uppercase text-on-surface-variant">RE-AUTHENTICATION &amp; FINAL CONFIRMATION</span>
+        <input type="password" value="••••••••••••" class="min-h-[44px] rounded-xl border border-outline px-md font-body text-body-sm">
+        <input type="text" value="DELETE" class="min-h-[44px] rounded-xl border border-error px-md font-mono text-body-sm">
+        <button type="button" onclick="showTab(&#39;pending&#39;)" class="min-h-[48px] w-full rounded-full bg-error text-on-error font-label text-label-lg">Submit Deletion Request</button>
+      </article>
+    </section>
+
+    <!-- TAB 2: Pending Deletion, System Grace Period & Cancellation -->
+    <section id="tab-pending" class="hidden flex-col gap-md">
+      <article class="rounded-xl bg-secondary-container border-2 border-error p-lg flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm uppercase text-error">PENDING DELETION</span>
+          <span class="rounded-full bg-deep-ink text-on-deep-ink px-sm py-xs font-mono text-label-sm">SYSTEM GRACE WINDOW</span>
+        </div>
+        <h2 class="font-title text-title-lg">Scheduled Final Date: <span class="font-mono">2026-12-25 UTC</span></h2>
+        <p class="font-body text-body-sm text-on-surface-variant">
+          Your deletion request is submitted. You can cancel anytime before the system-configured grace period ends.
+        </p>
+        <button type="button" class="min-h-[48px] w-full rounded-full bg-primary text-on-primary font-label text-label-lg">
+          Cancel Deletion &amp; Keep Account
+        </button>
+      </article>
+      <div class="rounded-xl bg-surface-container-lowest border border-success p-md">
+        <span class="block font-label text-label-sm uppercase text-success">CANCELLATION CONFIRMED</span>
+        <span class="font-body text-body-sm text-on-surface-variant">Deletion cancelled. Your profile and leaderboard visibility remain active.</span>
+      </div>
+    </section>
+
+    <!-- TAB 3: Grace Period Expired & Final Deletion Completed -->
+    <section id="tab-final" class="hidden flex-col gap-sm">
+      <div class="rounded-xl bg-surface-container-lowest border border-outline p-lg">
+        <span class="block font-label text-label-sm uppercase text-error">GRACE PERIOD EXPIRED</span>
+        <h2 class="font-title text-title-md">Final Deletion Completed</h2>
+        <p class="font-body text-body-sm text-on-surface-variant">Public profile and leaderboard entries have been removed and eligible personal data anonymised.</p>
+      </div>
+      <div class="rounded-xl bg-deep-ink text-on-deep-ink p-lg">
+        <span class="block font-label text-label-sm uppercase text-lime">SESSION UNAVAILABLE</span>
+        <p class="font-body text-body-sm text-deep-ink-muted">This account is no longer available. All tokens have been revoked.</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    function showTab(name) {
+      ['request','pending','final'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('flex', t === name);
+        const btn = document.querySelector('[data-tab="' + t + '"]');
+        btn.className = t === name
+          ? 'min-h-[44px] rounded-lg bg-deep-ink text-on-deep-ink px-xs font-label text-label-sm'
+          : 'min-h-[44px] rounded-lg text-on-surface-variant px-xs font-label text-label-sm';
+      });
+    }
+  </script>
+
+
+</body></html>

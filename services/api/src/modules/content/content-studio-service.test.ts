@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { AdminRole } from "@brainarena/shared-types";
+import { createMemoryAdapters } from "../../adapters/memory.js";
+import type { Clock, IdSource } from "../clock.js";
+import { createContentStudioService, type ContentActor } from "./content-studio-service.js";
+
+const clock: Clock = { nowIso: () => "2026-06-01T00:00:00.000Z" };
+
+function ids(): IdSource {
+  let sequence = 0;
+  return {
+    next(prefix: string) {
+      sequence += 1;
+      return `${prefix}-${String(sequence)}`;
+    },
+  };
+}
+
+function actor(subject: string, role: AdminRole): ContentActor {
+  return { subject, role };
+}
+
+function harness() {
+  const adapters = createMemoryAdapters();
+  const service = createContentStudioService({
+    content: adapters.content,
+    idempotency: adapters.idempotency,
+    audit: adapters.audit,
+    clock,
+    ids: ids(),
+  });
+  return { adapters, service };
+}
+
+const draft = {
+  zone: "mystery",
+  title: "The Missing Mango Cake",
+  answerId: "mei-lin",
+  idempotencyKey: "content-create-1",
+};
+
+test("content studio creates, edits, submits, reviews, and publishes without trusting the client", async () => {
+  const { adapters, service } = harness();
+  const manager = actor("author-1", "content_manager");
+  const reviewer = actor("review-1", "reviewer");
+  const operations = actor("ops-1", "operations_manager");
+  const chief = actor("super-1", "super_admin");
+  const otherManager = actor("author-2", "content_manager");
+
+  assert.equal((await service.create(operations, draft)).ok, false);
+  assert.equal((await service.create(reviewer, draft)).ok, false);
+  const supplied = await service.create(manager, {
+    ...draft,
+    role: "super_admin",
+    authorId: "other",
+  });
+  assert.equal(supplied.ok, false);
+  if (!supplied.ok) {
+    assert.equal(supplied.code, "client_identity_rejected");
+  }
+  const stamped = await service.create(manager, { ...draft, publishedAt: clock.nowIso() });
+  assert.equal(stamped.ok, false);
+  if (!stamped.ok) {
+    assert.equal(stamped.code, "client_clock_rejected");
+  }
+  const invalid = await service.create(manager, { ...draft, title: "  ", answerId: "bad id" });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) {
+    assert.equal(invalid.code, "validation_error");
+  }
+
+  const created = await service.create(manager, draft);
+  assert.equal(created.ok, true);
+  if (!created.ok) {
+    return;
+  }
+  assert.equal(created.data.version.authorId, "author-1");
+  assert.equal(created.data.version.status, "draft");
+  assert.equal(created.data.revision, 1);
+  const replay = await service.create(manager, draft);
+  assert.equal(replay.ok && replay.data.version.id, created.data.version.id);
+  assert.equal((await adapters.audit.list()).length, 1);
+  const conflict = await service.create(manager, { ...draft, title: "Different title" });
+  assert.equal(conflict.ok, false);
+  if (!conflict.ok) {
+    assert.equal(conflict.code, "conflict");
+  }
+
+  const otherEdit = await service.save(otherManager, created.data.version.id, {
+    zone: "funny",
+    title: "Taken",
+    answerId: "other",
+    revision: 1,
+  });
+  assert.equal(otherEdit.ok, false);
+  const saved = await service.save(manager, created.data.version.id, {
+    zone: "mystery",
+    title: "The Missing Mango Cake",
+    answerId: "mei-lin",
+    revision: 1,
+  });
+  assert.equal(saved.ok && saved.data.version.title, "The Missing Mango Cake");
+  assert.equal(saved.ok && saved.data.revision, 2);
+
+  assert.equal((await service.publish(manager, created.data.version.id, publishBody(2))).ok, false);
+  assert.equal(
+    (await service.publish(reviewer, created.data.version.id, publishBody(2))).ok,
+    false,
+  );
+  assert.equal(
+    (await service.publish(operations, created.data.version.id, publishBody(2))).ok,
+    false,
+  );
+  const earlyPublish = await service.publish(chief, created.data.version.id, publishBody(2));
+  assert.equal(earlyPublish.ok, false);
+  if (!earlyPublish.ok) {
+    assert.equal(earlyPublish.code, "invalid_transition");
+  }
+
+  const submitted = await service.submit(manager, created.data.version.id, { revision: 2 });
+  assert.equal(submitted.ok && submitted.data.version.status, "submitted");
+  const editedAfterSubmit = await service.save(manager, created.data.version.id, {
+    zone: "mystery",
+    title: "Changed after submit",
+    answerId: "mei-lin",
+    revision: 3,
+  });
+  assert.equal(editedAfterSubmit.ok, false);
+
+  const selfApprove = await service.approve(manager, created.data.version.id, { revision: 3 });
+  assert.equal(selfApprove.ok, false);
+  if (!selfApprove.ok) {
+    assert.equal(selfApprove.code, "forbidden");
+  }
+  const selfChief = await service.create(chief, {
+    ...draft,
+    title: "Super draft",
+    idempotencyKey: "content-create-2",
+  });
+  assert.equal(selfChief.ok, true);
+  if (!selfChief.ok) {
+    return;
+  }
+  const chiefSubmitted = await service.submit(chief, selfChief.data.version.id, { revision: 1 });
+  assert.equal(chiefSubmitted.ok, true);
+  const chiefSelf = await service.approve(chief, selfChief.data.version.id, { revision: 2 });
+  assert.equal(chiefSelf.ok, false);
+  if (!chiefSelf.ok) {
+    assert.equal(chiefSelf.message, "You cannot approve your own content.");
+  }
+
+  const missingReason = await service.reject(reviewer, created.data.version.id, { revision: 3 });
+  assert.equal(missingReason.ok, false);
+  if (!missingReason.ok) {
+    assert.equal(missingReason.code, "validation_error");
+  }
+  const rejected = await service.reject(reviewer, created.data.version.id, {
+    revision: 3,
+    reason: "The alibi does not match the timeline.",
+  });
+  assert.equal(rejected.ok, true);
+  if (!rejected.ok) {
+    return;
+  }
+  assert.equal(rejected.data.version.status, "submitted");
+  assert.equal(rejected.data.version.review?.decision, "rejected");
+  assert.equal(rejected.data.version.review?.reviewerId, "review-1");
+  const authorRead = await service.get(manager, created.data.version.id);
+  assert.equal(authorRead.ok && authorRead.data.version.answerId, "mei-lin");
+  const reviewerRead = await service.get(reviewer, created.data.version.id);
+  assert.equal(reviewerRead.ok && reviewerRead.data.version.answerId, "mei-lin");
+  const peerRead = await service.get(otherManager, created.data.version.id);
+  assert.equal(peerRead.ok && JSON.stringify(peerRead.data).includes("mei-lin"), false);
+  const operationsRead = await service.get(operations, created.data.version.id);
+  assert.equal(operationsRead.ok && operationsRead.data.version.title, "The Missing Mango Cake");
+  assert.equal(operationsRead.ok && JSON.stringify(operationsRead.data).includes("mei-lin"), false);
+  const rejectedList = await service.list(operations, { status: "submitted", q: "mango" }, {});
+  assert.equal(rejectedList.ok && rejectedList.data.items[0]?.status, "submitted");
+  assert.equal(rejectedList.ok && rejectedList.data.items[0]?.reviewDecision, "rejected");
+  assert.equal(
+    rejectedList.ok && JSON.stringify(rejectedList.data.items[0]).includes("mei-lin"),
+    false,
+  );
+  const afterReject = await service.approve(reviewer, created.data.version.id, { revision: 4 });
+  assert.equal(afterReject.ok, false);
+  if (!afterReject.ok) {
+    assert.equal(afterReject.code, "invalid_transition");
+  }
+
+  const second = await service.create(manager, {
+    ...draft,
+    title: "Second case",
+    idempotencyKey: "content-create-3",
+  });
+  assert.equal(second.ok, true);
+  if (!second.ok) {
+    return;
+  }
+  assert.equal((await service.submit(manager, second.data.version.id, { revision: 1 })).ok, true);
+  const approved = await service.approve(reviewer, second.data.version.id, {
+    revision: 2,
+    reason: "The contradiction is clear.",
+  });
+  assert.equal(approved.ok && approved.data.version.status, "approved");
+  const published = await service.publish(chief, second.data.version.id, publishBody(3));
+  assert.equal(published.ok && published.data.version.status, "published");
+  const again = await service.publish(chief, second.data.version.id, publishBody(3));
+  assert.equal(again.ok && again.data.version.status, "published");
+  const live = await adapters.catalogue.findPublished(second.data.version.id);
+  assert.equal(live?.version, 1);
+  assert.equal(live?.title, "Second case");
+  assert.equal(JSON.stringify(live).includes("mei-lin"), false);
+  assert.equal(await adapters.catalogue.correctAnswerId(second.data.version.id), "mei-lin");
+  const preserved = await service.save(chief, second.data.version.id, {
+    zone: "puzzle",
+    title: "Silent change",
+    answerId: "other",
+    revision: published.ok ? published.data.revision : 0,
+  });
+  assert.equal(preserved.ok, false);
+  const stored = await adapters.content.find(second.data.version.id, 1);
+  assert.equal(stored?.version.title, "Second case");
+  assert.equal(stored?.version.status, "published");
+  const listed = await service.list(
+    operations,
+    { status: "published", zone: "mystery", q: "second" },
+    {},
+  );
+  assert.equal(listed.ok && listed.data.items.length, 1);
+  assert.equal(listed.ok && JSON.stringify(listed.data.items[0]).includes("mei-lin"), false);
+  assert.equal(listed.ok && listed.data.viewer.role, "operations_manager");
+
+  const opened = await service.openVersion(manager, second.data.version.id, {
+    zone: "mystery",
+    title: "Second case revised",
+    answerId: "mei-lin",
+    revision: published.ok ? published.data.revision : 0,
+    idempotencyKey: "content-version-1",
+  });
+  assert.equal(opened.ok && opened.data.version.version, 2);
+  assert.equal(opened.ok && opened.data.version.status, "draft");
+  const history = await service.versions(reviewer, second.data.version.id);
+  assert.equal(history.ok && history.data.length, 2);
+  assert.equal(history.ok && history.data[0]?.version.title, "Second case");
+  assert.equal(history.ok && history.data[0]?.version.answerId, "mei-lin");
+  const hiddenHistory = await service.versions(operations, second.data.version.id);
+  assert.equal(hiddenHistory.ok && hiddenHistory.data.length, 2);
+  assert.equal(hiddenHistory.ok && JSON.stringify(hiddenHistory.data).includes("mei-lin"), false);
+  assert.equal((await adapters.catalogue.findPublished(second.data.version.id))?.version, 1);
+  const empty = await service.list(manager, {}, {});
+  assert.equal(empty.ok && empty.data.items.length >= 3, true);
+});
+
+function publishBody(revision: number) {
+  return { revision, idempotencyKey: "content-publish-1" };
+}
