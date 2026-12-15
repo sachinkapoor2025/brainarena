@@ -10,6 +10,7 @@ import { LoggedOutHome } from "./LoggedOutHome";
 import { TransferScreen } from "./TransferScreen";
 import { WelcomeScreen } from "./WelcomeScreen";
 import { ChallengeExperience } from "./challenge/ChallengeExperience";
+import { LiveChallenge } from "./challenge/LiveChallenge";
 import { AchievementsScreen } from "./remaining/AchievementsScreen";
 import { DeletionScreen } from "./remaining/DeletionScreen";
 import { LeaderboardScreen } from "./remaining/LeaderboardScreen";
@@ -80,13 +81,17 @@ export function PlayerScreens({
     );
   }
   if (route.id === "zones") {
-    return <ZoneDiscovery pattern={pattern} onNavigate={onNavigate} />;
+    return <ZoneDiscovery pattern={pattern} onNavigate={onNavigate} auth={auth} />;
   }
   const zoneSlug = route.params.zone ?? "";
   if (route.id === "zone" && isZoneSlug(zoneSlug)) {
-    return <ZoneDetailScreen slug={zoneSlug} onNavigate={onNavigate} />;
+    return <ZoneDetailScreen slug={zoneSlug} onNavigate={onNavigate} auth={auth} />;
   }
   if (route.id === "challenge") {
+    const challengeId = route.params.id ?? "";
+    if (auth !== undefined && challengeId.length > 0) {
+      return <LiveChallenge challengeId={challengeId} auth={auth} onNavigate={onNavigate} />;
+    }
     return <ChallengeExperience pattern={pattern} onNavigate={onNavigate} />;
   }
   if (route.id === "leaderboards" || route.id === "country-leaderboard") {

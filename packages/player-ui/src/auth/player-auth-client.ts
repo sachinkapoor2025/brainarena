@@ -53,6 +53,20 @@ export interface GuestProgressData {
   };
 }
 
+export interface CatalogueChallenge {
+  readonly id: string;
+  readonly zone: string;
+  readonly version: number;
+  readonly title: string;
+}
+
+export interface ChallengeAttemptView {
+  readonly sessionId: string;
+  readonly phase: string;
+  readonly incorrectCount: number;
+  readonly points: number | null;
+}
+
 export function createMemoryGuestSessionStore(): GuestSessionStore {
   let session: StoredGuestSession | null = null;
   return {
@@ -152,6 +166,14 @@ export interface PlayerAuthClient {
   createGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
   ensureGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
   readGuestProgress(): Promise<PlayerAuthResult<GuestProgressData>>;
+  listPublishedChallenges(zone: string): Promise<PlayerAuthResult<readonly CatalogueChallenge[]>>;
+  readPublishedChallenge(challengeId: string): Promise<PlayerAuthResult<CatalogueChallenge>>;
+  startChallenge(challengeId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  submitChallengeAnswer(
+    sessionId: string,
+    answerId: string,
+  ): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  completeChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   mergeGuest(): Promise<PlayerAuthResult<GuestMergeData>>;
   registerPushDevice(input: {
     readonly platform: "android" | "ios" | "web";
@@ -325,6 +347,42 @@ export function createPlayerAuthClient(
     return { ok: true, data: parsed };
   }
 
+  async function withGuest<T>(
+    path: string,
+    body: unknown,
+    options: {
+      readonly method?: "GET" | "POST";
+      readonly headers?: Readonly<Record<string, string>>;
+    },
+    parse: (value: unknown) => T | null,
+    invalidMessage: string,
+  ): Promise<PlayerAuthResult<T>> {
+    const ready = await ensureStoredGuest();
+    if (!ready.ok) {
+      return ready;
+    }
+    if (credential === null) {
+      return {
+        ok: false,
+        status: 0,
+        code: "unauthenticated",
+        message: "A guest credential is required.",
+      };
+    }
+    const result = await send<unknown>(fetchImpl, root, path, body, null, {
+      ...options,
+      guestCredential: credential,
+    });
+    if (!result.ok) {
+      return result;
+    }
+    const parsed = parse(result.data);
+    if (parsed === null) {
+      return { ok: false, status: 200, code: "unavailable", message: invalidMessage };
+    }
+    return { ok: true, data: parsed };
+  }
+
   return {
     accessToken() {
       return token;
@@ -427,6 +485,55 @@ export function createPlayerAuthClient(
         return replaced;
       }
       return requestGuestProgress();
+    },
+    listPublishedChallenges(zone) {
+      const query = zone.length === 0 ? "" : `?zone=${encodeURIComponent(zone)}`;
+      return withGuest(
+        `/challenges${query}`,
+        null,
+        { method: "GET" },
+        readCatalogueItems,
+        "The challenge catalogue could not be read.",
+      );
+    },
+    readPublishedChallenge(challengeId) {
+      return withGuest(
+        `/challenges/${encodeURIComponent(challengeId)}`,
+        null,
+        { method: "GET" },
+        readCatalogueChallenge,
+        "The published challenge could not be read.",
+      );
+    },
+    startChallenge(challengeId) {
+      const key = newKey("attempt");
+      return withGuest(
+        "/challenge-sessions",
+        { challengeId, mode: "ranked" },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The challenge session could not be read.",
+      );
+    },
+    submitChallengeAnswer(sessionId, answerId) {
+      const key = newKey("answer");
+      return withGuest(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}/answers`,
+        { answerId, idempotencyKey: key },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The answer result could not be read.",
+      );
+    },
+    completeChallenge(sessionId) {
+      const key = newKey("complete");
+      return withGuest(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}/complete`,
+        { idempotencyKey: key },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The completion result could not be read.",
+      );
     },
     async mergeGuest() {
       if (token === null) {
@@ -557,6 +664,78 @@ async function send<T>(
     code: "unavailable",
     message: "Authentication is unavailable.",
   };
+}
+
+function readCatalogueItems(value: unknown): readonly CatalogueChallenge[] | null {
+  if (!isRecord(value) || !Array.isArray(value["items"])) {
+    return null;
+  }
+  const items: CatalogueChallenge[] = [];
+  for (const item of value["items"]) {
+    const challenge = readCatalogueChallenge(item);
+    if (challenge === null) {
+      return null;
+    }
+    items.push(challenge);
+  }
+  return items;
+}
+
+function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
+  if (!isRecord(value) || value["publication"] !== "published") {
+    return null;
+  }
+  const id = value["id"];
+  const zone = value["zone"];
+  const version = value["version"];
+  const title = value["title"];
+  if (
+    typeof id !== "string" ||
+    id.length === 0 ||
+    typeof zone !== "string" ||
+    zone.length === 0 ||
+    typeof title !== "string" ||
+    title.length === 0 ||
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1
+  ) {
+    return null;
+  }
+  return { id, zone, version, title };
+}
+
+function readAttemptView(value: unknown): ChallengeAttemptView | null {
+  if (!isRecord(value) || !isRecord(value["session"])) {
+    return null;
+  }
+  const session = value["session"];
+  const sessionId = session["id"];
+  const phase = session["phase"];
+  const incorrectCount = session["incorrectCount"];
+  if (
+    typeof sessionId !== "string" ||
+    sessionId.length === 0 ||
+    typeof phase !== "string" ||
+    phase.length === 0 ||
+    typeof incorrectCount !== "number" ||
+    !Number.isInteger(incorrectCount) ||
+    incorrectCount < 0
+  ) {
+    return null;
+  }
+  const award = value["award"];
+  if (award === null) {
+    return { sessionId, phase, incorrectCount, points: null };
+  }
+  if (!isRecord(award)) {
+    return null;
+  }
+  const points = award["finalScore"];
+  if (typeof points !== "number" || !Number.isInteger(points) || points < 0) {
+    return null;
+  }
+  return { sessionId, phase, incorrectCount, points };
 }
 
 function isSuccess<T>(value: unknown): value is { ok: true; data: T } {

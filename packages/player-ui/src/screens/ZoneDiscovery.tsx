@@ -7,6 +7,7 @@ import { focusRing } from "../styles";
 import { useFocusState } from "../use-focus-state";
 import { zonePath } from "./journey";
 import { zoneArrangement } from "./screen-layout";
+import type { PlayerAuthClient } from "../auth/player-auth-client";
 import { zoneCatalogue } from "./zone-catalogue";
 import type { ZoneSlug } from "./zone-catalogue";
 import { ZoneMark } from "./ZoneMark";
@@ -14,9 +15,11 @@ import { ZoneMark } from "./ZoneMark";
 export function ZoneDiscovery({
   pattern,
   onNavigate,
+  auth,
 }: {
   pattern: NavigationPattern;
   onNavigate: (path: string) => void;
+  auth?: PlayerAuthClient;
 }) {
   const arrangement = zoneArrangement(pattern);
   const featured = zoneCatalogue[0];
@@ -34,8 +37,9 @@ export function ZoneDiscovery({
           {arrangement === "desktop" ? "Game Zone Discovery" : "Explore Zones"}
         </TypeText>
         <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-          Five zones. No challenges are published. A published challenge is not assigned as the
-          daily case.
+          {auth === undefined
+            ? "Five zones. No challenges are published. A published challenge is not assigned as the daily case."
+            : "Five zones. Open a zone to see its published challenges. A published challenge is not assigned as the daily case."}
         </TypeText>
       </View>
       {arrangement === "desktop" ? null : (

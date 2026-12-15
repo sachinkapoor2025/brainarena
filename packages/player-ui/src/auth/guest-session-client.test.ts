@@ -182,6 +182,104 @@ test("guest progress comes from the server payload and ignores extra score field
   assert.equal(readGuestProgress({ progress: { seasonPoints: -1 } }), null);
 });
 
+test("guest challenge calls use the server award and never send a score", async () => {
+  const calls: Recorded[] = [];
+  const store = createMemoryGuestSessionStore();
+  store.write({ credential, sessionId: "guest-1", idempotencyKey: "guest-key-1" });
+  const challenge = {
+    id: "content_dev",
+    zone: "puzzle",
+    version: 1,
+    publication: "published",
+    title: "DEV test",
+    answerId: "pencil",
+  };
+  const guestCurrent = () => json({ ok: true, data: { id: "guest-1", status: "active" } });
+  const client = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    script(calls, [
+      guestCurrent(),
+      json({ ok: true, data: { items: [challenge], nextCursor: null, continuation: "end" } }),
+      guestCurrent(),
+      json({ ok: true, data: challenge }),
+      guestCurrent(),
+      json(
+        {
+          ok: true,
+          data: { session: sessionBody("attempt-1", "in_progress", 0), award: null },
+        },
+        201,
+      ),
+      guestCurrent(),
+      json({
+        ok: true,
+        data: { session: sessionBody("attempt-1", "solved", 0), award: null },
+      }),
+      guestCurrent(),
+      json({
+        ok: true,
+        data: {
+          session: sessionBody("attempt-1", "completed", 0),
+          award: { finalScore: 100, eligible: true },
+        },
+      }),
+    ]),
+    store,
+  );
+  const listed = await client.listPublishedChallenges("puzzle");
+  assert.equal(listed.ok && listed.data[0]?.title, "DEV test");
+  assert.equal(JSON.stringify(listed).includes("pencil"), false);
+  const opened = await client.readPublishedChallenge("content_dev");
+  assert.equal(opened.ok && opened.data.id, "content_dev");
+  const started = await client.startChallenge("content_dev");
+  assert.equal(started.ok && started.data.points, null);
+  const answered = await client.submitChallengeAnswer("attempt-1", "pencil");
+  assert.equal(answered.ok && answered.data.phase, "solved");
+  const completed = await client.completeChallenge("attempt-1");
+  assert.equal(completed.ok && completed.data.points, 100);
+  assert.equal(
+    calls.every((call) => call.authorization === `Guest ${credential}`),
+    true,
+  );
+  const catalogue = calls.find((call) => call.url.endsWith("/challenges?zone=puzzle"));
+  const startedCall = calls.find(
+    (call) => call.method === "POST" && call.url.endsWith("/challenge-sessions"),
+  );
+  const answerCall = calls.find((call) => call.url.endsWith("/answers"));
+  const completeCall = calls.find((call) => call.url.endsWith("/complete"));
+  assert.equal(catalogue?.method, "GET");
+  assert.deepEqual(JSON.parse(startedCall?.body ?? "{}"), {
+    challengeId: "content_dev",
+    mode: "ranked",
+  });
+  const answer = JSON.parse(answerCall?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(answer["answerId"], "pencil");
+  assert.equal(answer["idempotencyKey"], answerCall?.headers["idempotency-key"]);
+  const completion = JSON.parse(completeCall?.body ?? "{}") as Record<string, unknown>;
+  assert.deepEqual(Object.keys(completion), ["idempotencyKey"]);
+  assert.equal(completion["idempotencyKey"], completeCall?.headers["idempotency-key"]);
+  assert.equal(
+    calls.some((call) => /finalScore|score|points/.test(call.body)),
+    false,
+  );
+  const fractional = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    script(calls, [
+      json({ ok: true, data: { id: "guest-1", status: "active" } }),
+      json({
+        ok: true,
+        data: {
+          session: sessionBody("attempt-1", "completed", 0),
+          award: { finalScore: 10.5 },
+        },
+      }),
+    ]),
+    store,
+  );
+  const rejected = await fractional.completeChallenge("attempt-1");
+  assert.equal(rejected.ok, false);
+});
+
 interface Recorded {
   url: string;
   method: string;
@@ -240,6 +338,10 @@ function record(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetc
     body: typeof init?.body === "string" ? init.body : "",
     headers: bag,
   };
+}
+
+function sessionBody(id: string, phase: string, incorrectCount: number) {
+  return { id, phase, incorrectCount };
 }
 
 function json(body: unknown, status = 200): Response {
