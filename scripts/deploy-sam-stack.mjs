@@ -431,16 +431,18 @@ function selfTest() {
 if (process.argv.includes("--self-test")) {
   selfTest();
 } else {
-deploy().catch((error) => {
-  const message = error instanceof Error ? error.message : String(error);
-  const output = error instanceof Error ? (error.output ?? "") : "";
-  const detail = `${message}\n${output}`.replace(/https?:\/\/\S+/g, "[redacted-url]").slice(0, 1200);
-  process.stderr.write(`${detail}\n`);
-  for (const line of detail.split("\n").slice(0, 8)) {
-    if (line.trim()) {
-      process.stdout.write(`::error::${line}\n`);
+  deploy().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    const output = error instanceof Error ? (error.output ?? "") : "";
+    const detail = `${message}\n${output}`
+      .replace(/https?:\/\/\S+/g, "[redacted-url]")
+      .slice(0, 1200);
+    process.stderr.write(`${detail}\n`);
+    for (const line of detail.split("\n").slice(0, 8)) {
+      if (line.trim()) {
+        process.stdout.write(`::error::${line}\n`);
+      }
     }
-  }
-  process.exit(1);
-});
+    process.exit(1);
+  });
 }
