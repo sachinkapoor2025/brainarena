@@ -46,7 +46,14 @@ export function PlayerScreens({
     return <WelcomeScreen pattern={pattern} onNavigate={onNavigate} />;
   }
   if (route.id === "web-home") {
-    return <LoggedOutHome pattern={pattern} section={route.section} onNavigate={onNavigate} />;
+    return (
+      <LoggedOutHome
+        pattern={pattern}
+        section={route.section}
+        onNavigate={onNavigate}
+        auth={auth}
+      />
+    );
   }
   if (route.id === "enter") {
     return (
@@ -92,7 +99,7 @@ export function PlayerScreens({
     );
   }
   if (route.id === "achievements") {
-    return <AchievementsScreen pattern={pattern} onNavigate={onNavigate} />;
+    return <AchievementsScreen pattern={pattern} onNavigate={onNavigate} auth={auth} />;
   }
   if (route.id === "profile") {
     return <ProfileScreen pattern={pattern} onNavigate={onNavigate} auth={auth} />;

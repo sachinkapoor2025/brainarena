@@ -2,10 +2,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { headerValue } from "./body.js";
 
 const loopbackOrigin = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
+const devPlayerOrigin = "https://dev.d1ol3nxdq7kgy.amplifyapp.com";
 
 /**
- * Allows the local player web app to call this process from a loopback page.
- * Other origins receive no allow-origin header.
+ * Allows the local player web app and the deployed DEV player origin.
+ * Other origins, including the admin site, receive no allow-origin header.
  */
 export function applyLoopbackCors(request: IncomingMessage, response: ServerResponse): boolean {
   const origin = allowedOrigin(request);
@@ -28,8 +29,11 @@ export function applyLoopbackCors(request: IncomingMessage, response: ServerResp
 
 function allowedOrigin(request: IncomingMessage): string | null {
   const origin = headerValue(request, "origin");
-  if (origin === null || !loopbackOrigin.test(origin)) {
+  if (origin === null) {
     return null;
   }
-  return origin;
+  if (origin === devPlayerOrigin || loopbackOrigin.test(origin)) {
+    return origin;
+  }
+  return null;
 }

@@ -1,4 +1,5 @@
 import { colors } from "@brainarena/ui-tokens";
+import { useEffect } from "react";
 import { SafeAreaView, ScrollView, useWindowDimensions, View } from "react-native";
 import { challengePanelWidth, resolvePlayerRoute, shellChrome, shellDestinations } from "./routes";
 import type { PlayerPlatform } from "./routes";
@@ -24,6 +25,12 @@ export function PlayerShell({
   pushRegistration?: PushRegistrationSource;
 }) {
   const route = resolvePlayerRoute(path, platform);
+  useEffect(() => {
+    if (auth === undefined) {
+      return;
+    }
+    void auth.ensureGuest();
+  }, [auth]);
   const { width } = useWindowDimensions();
   const chrome = shellChrome(route, width, platform);
   const destinations = shellDestinations(chrome.pattern);

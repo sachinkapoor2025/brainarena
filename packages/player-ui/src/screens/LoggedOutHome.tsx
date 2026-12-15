@@ -4,6 +4,8 @@ import { View } from "react-native";
 import { Button } from "../components/Button";
 import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
+import type { PlayerAuthClient } from "../auth/player-auth-client";
+import { GuestProgressCard } from "./GuestProgressCard";
 import { playerJourney } from "./journey";
 import { guestGreeting } from "./player-greeting";
 import { loggedOutPreview } from "./preview-content";
@@ -14,10 +16,12 @@ export function LoggedOutHome({
   pattern,
   section,
   onNavigate,
+  auth,
 }: {
   pattern: NavigationPattern;
   section: string | null;
   onNavigate: (path: string) => void;
+  auth?: PlayerAuthClient;
 }) {
   const arrangement = loggedOutArrangement(pattern);
   const scoringFirst = section === "scoring";
@@ -38,8 +42,13 @@ export function LoggedOutHome({
           THINK. PLAY. EXPLORE.
         </TypeText>
         <TypeText role="bodyLg" color={colors.onSurfaceVariant}>
-          {arrangement === "phone" ? loggedOutPreview.phoneLead : loggedOutPreview.desktopLead}
+          {arrangement === "phone"
+            ? loggedOutPreview.phoneLead
+            : auth === undefined
+              ? loggedOutPreview.desktopLead
+              : "Today's daily challenge is not assigned. Season points stay with this guest session."}
         </TypeText>
+        <GuestProgressCard auth={auth} />
       </View>
       <Quirk
         pose="welcome"

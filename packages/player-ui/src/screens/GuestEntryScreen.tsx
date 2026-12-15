@@ -151,7 +151,7 @@ export function GuestEntryScreen({
       return;
     }
     setPending("guest");
-    const created = await auth.createGuest();
+    const created = await auth.ensureGuest();
     setPending(null);
     if (!created.ok) {
       setGuestTone("error");
@@ -159,7 +159,7 @@ export function GuestEntryScreen({
       return;
     }
     setGuestTone("success");
-    setGuestNotice("Guest session started. The credential stays in this app session.");
+    setGuestNotice("Guest session ready. This browser will reuse the server-issued session.");
     onNavigate("/home");
   }
   async function ensureAccount(): Promise<void> {

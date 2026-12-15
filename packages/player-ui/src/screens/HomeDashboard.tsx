@@ -8,6 +8,7 @@ import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
 import { focusRing } from "../styles";
 import { useFocusState } from "../use-focus-state";
+import { GuestProgressCard } from "./GuestProgressCard";
 import { playerJourney, zonePath } from "./journey";
 import { loadAuthenticatedDisplayName, playerGreeting } from "./player-greeting";
 import { homePreview } from "./preview-content";
@@ -103,12 +104,18 @@ export function HomeDashboard({
           <TypeText role="labelSm" uppercase color={colors.primary}>
             {homePreview.seasonTitle}
           </TypeText>
-          <TypeText role="titleLg">
-            {homePreview.seasonActive ? "Active" : "Not configured"}
-          </TypeText>
-          <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-            {homePreview.seasonBody}
-          </TypeText>
+          {auth === undefined ? (
+            <TypeText role="titleLg">
+              {homePreview.seasonActive ? "Active" : "Not configured"}
+            </TypeText>
+          ) : null}
+          {auth === undefined ? (
+            <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
+              {homePreview.seasonBody}
+            </TypeText>
+          ) : (
+            <GuestProgressCard auth={auth} />
+          )}
         </View>
       </View>
       <View style={{ gap: spacing.md }}>

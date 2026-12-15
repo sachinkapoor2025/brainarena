@@ -29,6 +29,95 @@ export interface GuestMergeData {
   readonly achievementIds: readonly string[];
 }
 
+export interface StoredGuestSession {
+  readonly credential: string | null;
+  readonly sessionId: string | null;
+  readonly idempotencyKey: string | null;
+}
+
+export interface GuestSessionStore {
+  read(): StoredGuestSession | null;
+  write(session: StoredGuestSession): void;
+  clear(): void;
+}
+
+export interface GuestProgressData {
+  readonly profile: {
+    readonly kind: "guest";
+    readonly status: string;
+  };
+  readonly progress: {
+    readonly seasonPoints: number;
+    readonly achievementIds: readonly string[];
+    readonly completedChallengeIds: readonly string[];
+  };
+}
+
+export function createMemoryGuestSessionStore(): GuestSessionStore {
+  let session: StoredGuestSession | null = null;
+  return {
+    read: () => session,
+    write(next) {
+      session = next;
+    },
+    clear() {
+      session = null;
+    },
+  };
+}
+
+export function readGuestProgress(value: unknown): GuestProgressData | null {
+  if (!isRecord(value) || !isRecord(value["profile"]) || !isRecord(value["progress"])) {
+    return null;
+  }
+  const profile = value["profile"];
+  const progress = value["progress"];
+  const points = progress["seasonPoints"];
+  if (profile["kind"] !== "guest" || typeof profile["status"] !== "string") {
+    return null;
+  }
+  if (typeof points !== "number" || !Number.isInteger(points) || points < 0) {
+    return null;
+  }
+  const achievementIds = stringList(progress["achievementIds"]);
+  const completedChallengeIds = stringList(progress["completedChallengeIds"]);
+  if (achievementIds === null || completedChallengeIds === null) {
+    return null;
+  }
+  return {
+    profile: { kind: "guest", status: profile["status"] },
+    progress: { seasonPoints: points, achievementIds, completedChallengeIds },
+  };
+}
+
+export function guestProgressSummary(data: GuestProgressData): {
+  readonly points: string;
+  readonly completed: string;
+  readonly achievements: string;
+} {
+  return {
+    points: String(data.progress.seasonPoints),
+    completed:
+      data.progress.completedChallengeIds.length === 0
+        ? "No challenges completed."
+        : data.progress.completedChallengeIds.join(", "),
+    achievements:
+      data.progress.achievementIds.length === 0
+        ? "No achievements."
+        : data.progress.achievementIds.join(", "),
+  };
+}
+
+function stringList(value: unknown): readonly string[] | null {
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === "string" && item.length > 0)
+  ) {
+    return null;
+  }
+  return value;
+}
+
 export interface PlayerAuthClient {
   accessToken(): string | null;
   guestCredential(): string | null;
@@ -61,6 +150,8 @@ export interface PlayerAuthClient {
   readProfile(): Promise<PlayerAuthResult<PlayerProfileData>>;
   createProfile(input: PlayerProfileInput): Promise<PlayerAuthResult<PlayerProfileData>>;
   createGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
+  ensureGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
+  readGuestProgress(): Promise<PlayerAuthResult<GuestProgressData>>;
   mergeGuest(): Promise<PlayerAuthResult<GuestMergeData>>;
   registerPushDevice(input: {
     readonly platform: "android" | "ios" | "web";
@@ -77,6 +168,7 @@ export interface PlayerAuthClient {
 export function createPlayerAuthClient(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
+  store: GuestSessionStore = createMemoryGuestSessionStore(),
 ): PlayerAuthClient {
   let token: string | null = null;
   let credential: string | null = null;
@@ -86,7 +178,153 @@ export function createPlayerAuthClient(
   let profileBody = "";
   let mergeKey: string | null = null;
   let mergeResult: PlayerAuthResult<GuestMergeData> | null = null;
+  let ensuring: Promise<PlayerAuthResult<{ readonly sessionId: string }>> | null = null;
   const root = baseUrl.replace(/\/$/, "");
+  hydrate();
+
+  function hydrate(): void {
+    if (credential !== null && sessionId !== null) {
+      return;
+    }
+    const stored = store.read();
+    if (stored === null) {
+      return;
+    }
+    guestKey = stored.idempotencyKey;
+    if (stored.credential !== null && stored.sessionId !== null) {
+      credential = stored.credential;
+      sessionId = stored.sessionId;
+    }
+  }
+
+  function persist(): void {
+    store.write({ credential, sessionId, idempotencyKey: guestKey });
+  }
+
+  function clearGuest(): void {
+    credential = null;
+    sessionId = null;
+    guestKey = null;
+    store.clear();
+  }
+
+  function ensureStoredGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>> {
+    ensuring ??= ensureGuestOnce().finally(() => {
+      ensuring = null;
+    });
+    return ensuring;
+  }
+
+  async function ensureGuestOnce(): Promise<PlayerAuthResult<{ readonly sessionId: string }>> {
+    hydrate();
+    if (credential === null || sessionId === null) {
+      return issueGuest(false);
+    }
+    const current = await send<{ id?: string }>(
+      fetchImpl,
+      root,
+      "/guest-sessions/current",
+      null,
+      null,
+      {
+        method: "GET",
+        guestCredential: credential,
+      },
+    );
+    if (current.ok) {
+      return { ok: true, data: { sessionId } };
+    }
+    if (!sessionRejected(current)) {
+      return current;
+    }
+    clearGuest();
+    return issueGuest(true);
+  }
+
+  async function issueGuest(
+    replaceKey: boolean,
+  ): Promise<PlayerAuthResult<{ readonly sessionId: string }>> {
+    hydrate();
+    if (!replaceKey && credential !== null && sessionId !== null) {
+      return { ok: true, data: { sessionId } };
+    }
+    if (replaceKey || guestKey === null) {
+      guestKey = newKey("guest");
+      persist();
+    }
+    const created = await requestGuest(guestKey);
+    if (created.ok) {
+      return created;
+    }
+    if (created.code !== "conflict" || credential !== null) {
+      return created;
+    }
+    guestKey = newKey("guest");
+    persist();
+    return requestGuest(guestKey);
+  }
+
+  async function requestGuest(
+    key: string,
+  ): Promise<PlayerAuthResult<{ readonly sessionId: string }>> {
+    const created = await send<{ credential: string; session: { id: string } }>(
+      fetchImpl,
+      root,
+      "/guest-sessions",
+      {},
+      null,
+      { headers: { "idempotency-key": key } },
+    );
+    if (!created.ok) {
+      return created;
+    }
+    if (created.data.credential.length === 0 || created.data.session.id.length === 0) {
+      return {
+        ok: false,
+        status: 200,
+        code: "unavailable",
+        message: "The guest session could not be stored.",
+      };
+    }
+    credential = created.data.credential;
+    sessionId = created.data.session.id;
+    guestKey = key;
+    persist();
+    return { ok: true, data: { sessionId } };
+  }
+
+  async function requestGuestProgress(): Promise<PlayerAuthResult<GuestProgressData>> {
+    if (credential === null) {
+      return {
+        ok: false,
+        status: 0,
+        code: "unauthenticated",
+        message: "A guest credential is required.",
+      };
+    }
+    const progress = await send<unknown>(
+      fetchImpl,
+      root,
+      "/guest-sessions/current/progress",
+      null,
+      null,
+      { method: "GET", guestCredential: credential },
+    );
+    if (!progress.ok) {
+      return progress;
+    }
+    const parsed = readGuestProgress(progress.data);
+    if (parsed === null) {
+      return {
+        ok: false,
+        status: 200,
+        code: "unavailable",
+        message: "Guest progress could not be read.",
+      };
+    }
+    return { ok: true, data: parsed };
+  }
+
   return {
     accessToken() {
       return token;
@@ -168,33 +406,27 @@ export function createPlayerAuthClient(
       });
       return existing.ok ? existing : created;
     },
-    async createGuest() {
-      if (credential !== null && sessionId !== null) {
-        return { ok: true, data: { sessionId } };
+    createGuest() {
+      return issueGuest(false);
+    },
+    ensureGuest() {
+      return ensureStoredGuest();
+    },
+    async readGuestProgress() {
+      const ready = await ensureStoredGuest();
+      if (!ready.ok) {
+        return ready;
       }
-      guestKey = guestKey ?? newKey("guest");
-      const created = await send<{ credential: string; session: { id: string } }>(
-        fetchImpl,
-        root,
-        "/guest-sessions",
-        {},
-        null,
-        { headers: { "idempotency-key": guestKey } },
-      );
-      if (!created.ok) {
-        return created;
+      const progress = await requestGuestProgress();
+      if (progress.ok || !sessionRejected(progress)) {
+        return progress;
       }
-      if (created.data.credential.length === 0 || created.data.session.id.length === 0) {
-        return {
-          ok: false,
-          status: 200,
-          code: "unavailable",
-          message: "The guest session could not be stored.",
-        };
+      clearGuest();
+      const replaced = await issueGuest(true);
+      if (!replaced.ok) {
+        return replaced;
       }
-      credential = created.data.credential;
-      sessionId = created.data.session.id;
-      return { ok: true, data: { sessionId } };
+      return requestGuestProgress();
     },
     async mergeGuest() {
       if (token === null) {
@@ -244,6 +476,12 @@ export function createPlayerAuthClient(
   };
 }
 
+function sessionRejected(result: PlayerAuthFailure): boolean {
+  return (
+    result.code === "session_expired" || result.code === "unauthenticated" || result.status === 401
+  );
+}
+
 function missingToken(): PlayerAuthFailure {
   return {
     ok: false,
@@ -272,16 +510,23 @@ async function send<T>(
   options: {
     readonly method?: "GET" | "POST";
     readonly headers?: Readonly<Record<string, string>>;
+    readonly guestCredential?: string;
   } = {},
 ): Promise<PlayerAuthResult<T>> {
   const method = options.method ?? "POST";
+  const authorization =
+    options.guestCredential !== undefined
+      ? `Guest ${options.guestCredential}`
+      : token === null
+        ? null
+        : `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetchImpl(`${root}${path}`, {
       method,
       headers: {
         "content-type": "application/json",
-        ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+        ...(authorization === null ? {} : { authorization }),
         ...options.headers,
       },
       ...(method === "GET" ? {} : { body: JSON.stringify(body) }),

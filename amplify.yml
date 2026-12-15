@@ -8,7 +8,7 @@ applications:
             - cd ../.. && npx pnpm install
         build:
           commands:
-            - cd ../.. && npx pnpm --filter @brainarena/player-web... build
+            - cd ../.. && if [ -z "$EXPO_PUBLIC_BRAINARENA_API_BASE_URL" ]; then export EXPO_PUBLIC_BRAINARENA_API_BASE_URL=https://m5v4hkflsi.execute-api.us-east-1.amazonaws.com; fi && npx pnpm --filter @brainarena/player-web... build
       artifacts:
         baseDirectory: dist
         files:

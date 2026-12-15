@@ -6,6 +6,7 @@ import type { PlayerAuthClient } from "../../auth/player-auth-client";
 import { Button } from "../../components/Button";
 import { Toggle } from "../../components/Toggle";
 import { TypeText } from "../../components/TypeText";
+import { GuestProgressCard } from "../GuestProgressCard";
 import { playerJourney } from "../journey";
 import { loadAuthenticatedDisplayName, playerGreeting } from "../player-greeting";
 import { homeArrangement } from "../screen-layout";
@@ -65,37 +66,43 @@ export function ProfileScreen({
             : "This name comes from the signed-in profile."}
         </TypeText>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
-        <Stat label="Season" value="Not configured" detail="No active season" />
-        <Stat
-          label="All time pts"
-          value="Not configured"
-          detail="Lifetime ranking is not configured"
-        />
-      </View>
-      <View style={{ gap: spacing.sm }}>
-        <TypeText role="titleLg">Recent plays</TypeText>
-        {plays.map((play) => (
-          <View
-            key={play.title}
-            style={{
-              maxWidth: "100%",
-              borderRadius: radius.lg,
-              borderWidth: 1,
-              borderColor: colors.outlineVariant,
-              backgroundColor: colors.surfaceContainerLowest,
-              padding: spacing.lg,
-              gap: spacing.xs,
-            }}
-          >
-            <TypeText role="labelMd">{play.title}</TypeText>
-            <TypeText role="bodySm" color={colors.onSurfaceVariant}>
-              {play.meta} · {play.points}
-            </TypeText>
-          </View>
-        ))}
-      </View>
-      {arrangement === "desktop" ? (
+      {auth === undefined ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
+          <Stat label="Season" value="Not configured" detail="No active season" />
+          <Stat
+            label="All time pts"
+            value="Not configured"
+            detail="Lifetime ranking is not configured"
+          />
+        </View>
+      ) : (
+        <GuestProgressCard auth={auth} />
+      )}
+      {auth !== undefined ? null : (
+        <View style={{ gap: spacing.sm }}>
+          <TypeText role="titleLg">Recent plays</TypeText>
+          {plays.map((play) => (
+            <View
+              key={play.title}
+              style={{
+                maxWidth: "100%",
+                borderRadius: radius.lg,
+                borderWidth: 1,
+                borderColor: colors.outlineVariant,
+                backgroundColor: colors.surfaceContainerLowest,
+                padding: spacing.lg,
+                gap: spacing.xs,
+              }}
+            >
+              <TypeText role="labelMd">{play.title}</TypeText>
+              <TypeText role="bodySm" color={colors.onSurfaceVariant}>
+                {play.meta} · {play.points}
+              </TypeText>
+            </View>
+          ))}
+        </View>
+      )}
+      {arrangement === "desktop" && auth === undefined ? (
         <Button
           variant="secondary"
           onPress={() => {

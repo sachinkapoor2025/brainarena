@@ -35,6 +35,25 @@ test("loopback pages can call the local API and other origins cannot", async () 
     });
     assert.equal(foreign.status, 204);
     assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+    const player = await fetch(`${base}/health`, {
+      headers: { origin: "https://dev.d1ol3nxdq7kgy.amplifyapp.com" },
+    });
+    assert.equal(player.status, 200);
+    assert.equal(
+      player.headers.get("access-control-allow-origin"),
+      "https://dev.d1ol3nxdq7kgy.amplifyapp.com",
+    );
+    const admin = await fetch(`${base}/health`, {
+      method: "OPTIONS",
+      headers: { origin: "https://dev.d3484357ufz8ii.amplifyapp.com" },
+    });
+    assert.equal(admin.status, 204);
+    assert.equal(admin.headers.get("access-control-allow-origin"), null);
+    const wildcard = await fetch(`${base}/health`, {
+      method: "OPTIONS",
+      headers: { origin: "https://dev.d1ol3nxdq7kgy.amplifyapp.com.evil.example" },
+    });
+    assert.equal(wildcard.headers.get("access-control-allow-origin"), null);
   } finally {
     await close(server);
   }
