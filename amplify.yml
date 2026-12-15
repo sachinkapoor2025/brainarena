@@ -1,0 +1,18 @@
+version: 1
+applications:
+  - appRoot: apps/player-web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - cd ../.. && npx pnpm install
+        build:
+          commands:
+            - cd ../.. && npx pnpm --filter @brainarena/player-web... build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - ../../node_modules/**/*
