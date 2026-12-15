@@ -22,6 +22,8 @@ import {
   zonePath,
 } from "./journey.ts";
 import { homePreview, transferPreview } from "./preview-content.ts";
+import { guestGreeting, loadAuthenticatedDisplayName, playerGreeting } from "./player-greeting.ts";
+import type { PlayerAuthClient } from "../auth/player-auth-client.ts";
 import {
   entryArrangement,
   homeArrangement,
@@ -173,6 +175,44 @@ test("zone cards navigate to catalogue routes without opening gameplay", () => {
   equal(isImplementedPlayerScreen("leaderboards"), true);
   equal(isImplementedPlayerScreen("profile"), true);
   equal(isImplementedPlayerScreen("deletion"), true);
+});
+
+test("an unauthenticated visitor is greeted as a guest", async () => {
+  equal(playerGreeting(null), guestGreeting);
+  equal(playerGreeting("   "), guestGreeting);
+  equal(guestGreeting, "Welcome, Guest!");
+  equal(await loadAuthenticatedDisplayName(undefined), null);
+  const missing = {
+    accessToken: () => null,
+    readProfile: async () => {
+      throw new Error("profile must not load without a token");
+    },
+  } as unknown as PlayerAuthClient;
+  equal(await loadAuthenticatedDisplayName(missing), null);
+});
+
+test("an authenticated profile name is shown and a failed profile load stays a guest", async () => {
+  equal(playerGreeting("Ada"), "Welcome back, Ada!");
+  const expired = {
+    accessToken: () => "expired-token",
+    readProfile: async () => ({
+      ok: false,
+      status: 401,
+      code: "unauthorized",
+      message: "The session is expired.",
+    }),
+  } as unknown as PlayerAuthClient;
+  equal(await loadAuthenticatedDisplayName(expired), null);
+  equal(playerGreeting(await loadAuthenticatedDisplayName(expired)), guestGreeting);
+  const signedIn = {
+    accessToken: () => "access-token",
+    readProfile: async () => ({
+      ok: true,
+      data: { displayName: "  Ada  " },
+    }),
+  } as unknown as PlayerAuthClient;
+  equal(await loadAuthenticatedDisplayName(signedIn), "Ada");
+  equal(JSON.stringify(homePreview).includes("Ananya"), false);
 });
 
 test("screen arrangements follow the shell breakpoints", () => {

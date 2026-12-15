@@ -63,7 +63,14 @@ export function PlayerScreens({
     return <TransferScreen pattern={pattern} onNavigate={onNavigate} auth={auth} />;
   }
   if (route.id === "home") {
-    return <HomeDashboard pattern={pattern} preview={route.preview} onNavigate={onNavigate} />;
+    return (
+      <HomeDashboard
+        pattern={pattern}
+        preview={route.preview}
+        onNavigate={onNavigate}
+        auth={auth}
+      />
+    );
   }
   if (route.id === "zones") {
     return <ZoneDiscovery pattern={pattern} onNavigate={onNavigate} />;
@@ -88,7 +95,7 @@ export function PlayerScreens({
     return <AchievementsScreen pattern={pattern} onNavigate={onNavigate} />;
   }
   if (route.id === "profile") {
-    return <ProfileScreen pattern={pattern} onNavigate={onNavigate} />;
+    return <ProfileScreen pattern={pattern} onNavigate={onNavigate} auth={auth} />;
   }
   if (route.id === "privacy" || route.id === "ai") {
     return <PrivacyScreen pattern={pattern} focus={route.id === "ai" ? "ai" : "privacy"} />;

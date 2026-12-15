@@ -16,3 +16,20 @@ applications:
       cache:
         paths:
           - ../../node_modules/**/*
+  - appRoot: apps/admin-web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - cd ../.. && npx pnpm install
+        build:
+          commands:
+            - cd ../.. && npx pnpm --filter @brainarena/admin-web... build
+      artifacts:
+        baseDirectory: .next
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - ../../node_modules/**/*
+          - .next/cache/**/*

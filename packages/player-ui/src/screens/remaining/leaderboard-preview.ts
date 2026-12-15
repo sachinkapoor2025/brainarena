@@ -14,15 +14,6 @@ export interface RankRow {
   self: boolean;
 }
 
-export const registeredRank = {
-  country: "India",
-  worldRank: "#3,412",
-  countryRank: "#212",
-  seasonPoints: "12,480",
-  allTimePoints: "41,230",
-  handle: "Ananya Rao (You)",
-} as const;
-
 export const seasonBoardReason =
   "No season is active. Season rankings are not shown, and this board does not list players.";
 

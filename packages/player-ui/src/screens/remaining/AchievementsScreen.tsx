@@ -6,7 +6,6 @@ import { TypeText } from "../../components/TypeText";
 import { homeArrangement } from "../screen-layout";
 import { PreviewNotice } from "../PreviewNotice";
 import { achievementShelf } from "./achievement-preview";
-import { registeredRank } from "./leaderboard-preview";
 
 export function AchievementsScreen({
   pattern,
@@ -19,12 +18,6 @@ export function AchievementsScreen({
   return (
     <View style={{ gap: spacing.xl, maxWidth: "100%" }}>
       <PreviewNotice message={achievementShelf.notice} />
-      {arrangement === "desktop" ? (
-        <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-          Sample identity {registeredRank.handle}. Season {registeredRank.seasonPoints}. All time{" "}
-          {registeredRank.allTimePoints}. Not a player record.
-        </TypeText>
-      ) : null}
       <View style={{ gap: spacing.sm }}>
         <TypeText role="labelSm" uppercase color={colors.primary}>
           Trophy shelf · {achievementShelf.shelfLabel}

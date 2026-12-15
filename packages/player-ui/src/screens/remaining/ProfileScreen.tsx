@@ -1,11 +1,13 @@
 import { colors, radius, spacing } from "@brainarena/ui-tokens";
 import type { NavigationPattern } from "@brainarena/ui-tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
+import type { PlayerAuthClient } from "../../auth/player-auth-client";
 import { Button } from "../../components/Button";
 import { Toggle } from "../../components/Toggle";
 import { TypeText } from "../../components/TypeText";
 import { playerJourney } from "../journey";
+import { loadAuthenticatedDisplayName, playerGreeting } from "../player-greeting";
 import { homeArrangement } from "../screen-layout";
 import { PreviewNotice } from "../PreviewNotice";
 import { achievementShelf } from "./achievement-preview";
@@ -26,26 +28,41 @@ const plays = [
 export function ProfileScreen({
   pattern,
   onNavigate,
+  auth,
 }: {
   pattern: NavigationPattern;
   onNavigate: (path: string) => void;
+  auth?: PlayerAuthClient;
 }) {
   const arrangement = homeArrangement(pattern);
   const [privacy, setPrivacy] = useState(initialPrivacyPreview);
   const [ai, setAi] = useState(initialAiPreview);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadAuthenticatedDisplayName(auth).then((name) => {
+      if (!cancelled) {
+        setDisplayName(name);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
   return (
     <View style={{ gap: spacing.xl, maxWidth: "100%" }}>
-      <PreviewNotice message="Sample profile from the artboard. Not a signed-in account, and nothing on this screen is stored." />
+      <PreviewNotice message="Recent plays below are labelled samples. They are not this visitor's records." />
       <View style={{ gap: spacing.xs }}>
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          Level 14 · Pattern Seeker
+          No rank loaded
         </TypeText>
         <TypeText role="headlineLg" responsive>
-          Ananya Rao
+          {playerGreeting(displayName)}
         </TypeText>
         <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-          @ananya.thinks · Bengaluru, India. The artboard says synced. This preview is not signed
-          in.
+          {displayName === null
+            ? "No signed-in profile is loaded."
+            : "This name comes from the signed-in profile."}
         </TypeText>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>

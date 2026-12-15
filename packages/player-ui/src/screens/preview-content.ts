@@ -2,11 +2,7 @@ export const developmentPreviewKind = "development-preview" as const;
 
 export const homePreview = {
   kind: developmentPreviewKind,
-  notice: "Sample artboard figures. Not a player record, score, streak, or rank.",
-  greeting: "Hey Ananya!",
-  tabletGreeting: "Welcome back, Ananya!",
-  desktopGreeting: "Hey Ananya, ready to play?",
-  level: "LEVEL 14 · PATTERN SEEKER",
+  notice: "Development preview. No player record, score, streak, or rank is loaded.",
   dailyAssigned: false,
   dailyTitle: "Daily challenge",
   dailyEyebrow: "ONE GLOBAL CASE",

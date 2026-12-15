@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit --pretty false",
     "lint": "eslint .",
-    "test": "node --test src/auth/player-auth-client.test.ts src/auth/player-account-client.test.ts src/notifications/push-registration.test.ts src/notifications/push-permission-source.test.ts src/component-styles.test.ts src/navigation/navigation.test.ts src/screens/screens.test.ts src/screens/challenge/challenge.test.ts src/screens/remaining/remaining.test.ts"
+    "test": "node --test src/auth/player-auth-client.test.ts src/auth/player-account-client.test.ts src/notifications/push-registration.test.ts src/notifications/push-permission-source.test.ts src/component-styles.test.ts src/navigation/navigation.test.ts src/screens/screens.test.ts src/screens/amplify-spec.test.mjs src/screens/challenge/challenge.test.ts src/screens/remaining/remaining.test.ts"
   },
   "dependencies": {
     "@brainarena/shared-types": "workspace:*",

@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
 import { playerJourney } from "./journey";
+import { guestGreeting } from "./player-greeting";
 import { loggedOutPreview } from "./preview-content";
 import { PreviewNotice } from "./PreviewNotice";
 import { loggedOutArrangement } from "./screen-layout";
@@ -25,6 +26,9 @@ export function LoggedOutHome({
       <PreviewNotice message={loggedOutPreview.notice} />
       {scoringFirst ? <ScoringCard /> : null}
       <View style={{ gap: spacing.sm }}>
+        <TypeText role="labelSm" uppercase color={colors.primary}>
+          {guestGreeting}
+        </TypeText>
         <TypeText role="labelSm" uppercase color={colors.primary}>
           {arrangement === "phone"
             ? "Mobile web · no download"

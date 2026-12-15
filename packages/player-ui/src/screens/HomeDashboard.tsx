@@ -1,12 +1,15 @@
 import { colors, radius, spacing } from "@brainarena/ui-tokens";
 import type { NavigationPattern } from "@brainarena/ui-tokens";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
+import type { PlayerAuthClient } from "../auth/player-auth-client";
 import { Button } from "../components/Button";
 import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
 import { focusRing } from "../styles";
 import { useFocusState } from "../use-focus-state";
 import { playerJourney, zonePath } from "./journey";
+import { loadAuthenticatedDisplayName, playerGreeting } from "./player-greeting";
 import { homePreview } from "./preview-content";
 import { PreviewNotice } from "./PreviewNotice";
 import { homeArrangement } from "./screen-layout";
@@ -17,18 +20,27 @@ export function HomeDashboard({
   pattern,
   preview,
   onNavigate,
+  auth,
 }: {
   pattern: NavigationPattern;
   preview: string | null;
   onNavigate: (path: string) => void;
+  auth?: PlayerAuthClient;
 }) {
   const arrangement = homeArrangement(pattern);
-  const greeting =
-    arrangement === "tablet"
-      ? homePreview.tabletGreeting
-      : arrangement === "desktop"
-        ? homePreview.desktopGreeting
-        : homePreview.greeting;
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadAuthenticatedDisplayName(auth).then((name) => {
+      if (!cancelled) {
+        setDisplayName(name);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
+  const greeting = playerGreeting(displayName);
   const zones = zonesForHome(arrangement);
   return (
     <View style={{ gap: spacing["2xl"], maxWidth: "100%" }}>
