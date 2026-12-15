@@ -14,7 +14,7 @@ A push to `dev` runs `verify`, then `deploy-dev`, and only then `host-dev`, for 
 
 `host-dev` needs `deploy-dev` and requires `needs.deploy-dev.result == 'success'`. It starts Amplify `RELEASE` jobs for `brainarena-player` (`d1ol3nxdq7kgy`) and `brainarena-admin` (`d3484357ufz8ii`) on the `dev` branch only, waits for both jobs, and checks that each job built `github.sha` and that both public URLs serve the BrainArena applications. A failed player or admin job fails `host-dev`. This workflow does not start a `main` hosting release. The deployer uses `brainarena-github-deploy-hosting` for `amplify:StartJob`, `ListJobs`, `GetJob`, `GetApp`, and `GetBranch` on those two `dev` branches only.
 
-The account has no GitHub OIDC provider and no GitHub Actions deployment role. The workflow keeps the existing `brainarena-github-deployer` access-key secrets. It does not create an OIDC provider or a new role.
+The account has no GitHub OIDC provider and no GitHub Actions deployment role. The workflow keeps the existing `brainarena-github-deployer` access-key secrets. It does not create an OIDC provider or a new role. `brainarena-github-deploy-orchestration` allows `cloudformation:DescribeChangeSet` on the existing `brainarena-dev` and `brainarena-prod` stack resources, because SAM waits on the change set through the stack ARN. The same statement already allowed creating and executing those change sets.
 
 ## PROD
 
