@@ -24,15 +24,7 @@ applications:
             - cd ../.. && npx pnpm install
         build:
           commands:
-            - cd ../.. && npx pnpm --filter @brainarena/admin-web... build
-            - >-
-              cd ../.. && for dir in apps/admin-web/node_modules/*; do
-              name=$(basename "$dir");
-              case "$name" in .bin|.pnpm) continue ;; esac;
-              if [ ! -e "node_modules/$name" ]; then
-              ln -sfn "../apps/admin-web/node_modules/$name" "node_modules/$name";
-              fi;
-              done
+            - cd ../.. && npx pnpm --filter @brainarena/admin-web... build && cp -rL apps/admin-web/node_modules/next node_modules/next && cp -rL apps/admin-web/node_modules/react node_modules/react && cp -rL apps/admin-web/node_modules/react-dom node_modules/react-dom && test -d node_modules/next && cd apps/admin-web
       artifacts:
         baseDirectory: .next
         files:
