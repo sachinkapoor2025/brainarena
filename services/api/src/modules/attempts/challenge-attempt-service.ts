@@ -19,6 +19,7 @@ import { recordAudit } from "../audit/record.js";
 import type { Clock, IdSource } from "../clock.js";
 import { requestHash } from "../clock.js";
 import type { GuestSessionService } from "../identity/guest-session-service.js";
+import { unfinishedChallengeExpired } from "../identity/session-policy.js";
 import { claimIdempotency } from "../idempotency-gate.js";
 import type {
   AuditRepository,
@@ -160,6 +161,7 @@ async function startAttempt(
     hintsUsed: started.state.hintsUsed,
     incorrectCount: started.state.incorrectCount,
     submissionLocked: started.state.submissionLocked,
+    startedAt: deps.clock.nowIso(),
   };
   const committed = await commitSessionProgress(
     deps,
@@ -426,6 +428,9 @@ async function loadOwned(
   }
   if (!sameOwner(session.owner, owner.data)) {
     return serviceError("forbidden", "This challenge session belongs to another player.");
+  }
+  if (unfinishedChallengeExpired(session, deps.clock.nowIso())) {
+    return serviceError("session_expired", "The unfinished challenge has expired.");
   }
   if (session.phase === "completed" || session.phase === "revealed") {
     return { ok: true, data: { session, award: null } };

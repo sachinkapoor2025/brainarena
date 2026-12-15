@@ -12,6 +12,7 @@ Bearer and guest credentials are separate. A failed bearer token is not retried 
 | --- | --- |
 | `POST /guest-sessions` | Create a server-issued guest session. |
 | `GET /guest-sessions/current` | Read the session for the presented credential. |
+| `GET /guest-sessions/current/progress` | Read the guest profile and server-owned progress for the presented credential. |
 | `GET /challenges/:challengeId` | Read a published challenge. The answer key is not included. |
 | `POST /challenge-sessions` | Start a ranked, replay, or practice session. |
 | `POST /challenge-sessions/:sessionId/answers` | Submit an answer. A miss is recorded and the session stays open. |
@@ -54,6 +55,14 @@ Schemas live in `packages/shared-validation/src/schemas.ts`. Request bodies are 
 | Auth | `guest_session` |
 | Body | None. The credential selects the session. A path id is not trusted. |
 | Response | The same `GuestSession`, or `session_expired`. |
+| Service | `guest-session-service` |
+
+|  |  |
+| --- | --- |
+| Read guest progress | `GET /guest-sessions/current/progress` |
+| Auth | `guest_session` |
+| Body | None. The credential selects the progress. A submitted score is not accepted. |
+| Response | Guest profile and `GuestProgress`. The session id and credential are omitted. |
 | Service | `guest-session-service` |
 
 |  |  |

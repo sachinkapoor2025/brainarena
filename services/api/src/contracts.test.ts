@@ -25,6 +25,7 @@ import { statusForError } from "./http/errors.js";
 const requiredContracts = [
   "guest_session_create",
   "guest_session_get",
+  "guest_progress_get",
   "auth_sign_up",
   "auth_confirm",
   "auth_sign_in",
@@ -69,6 +70,7 @@ const requiredContracts = [
 const implementedContracts = new Set([
   "guest_session_create",
   "guest_session_get",
+  "guest_progress_get",
   "auth_sign_up",
   "auth_confirm",
   "auth_sign_in",
@@ -111,7 +113,7 @@ const implementedContracts = new Set([
 ]);
 
 test("player contracts match the routes that have handlers", () => {
-  assert.equal(playerApiContracts.length, 41);
+  assert.equal(playerApiContracts.length, 42);
   assert.equal(
     playerApiContracts.every(
       (contract) => contract.implemented === implementedContracts.has(contract.id),

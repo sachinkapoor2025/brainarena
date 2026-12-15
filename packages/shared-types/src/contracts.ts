@@ -38,6 +38,15 @@ export const playerApiContracts = [
     module: "identity",
   },
   {
+    id: "guest_progress_get",
+    method: "GET",
+    path: "/guest-sessions/current/progress",
+    auth: "guest_session",
+    idempotencyKey: false,
+    implemented: true,
+    module: "identity",
+  },
+  {
     id: "auth_sign_up",
     method: "POST",
     path: "/auth/sign-up",

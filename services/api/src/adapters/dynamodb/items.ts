@@ -287,7 +287,8 @@ export function sameAttemptState(
     left.mode === right.mode &&
     left.hintsUsed === right.hintsUsed &&
     left.incorrectCount === right.incorrectCount &&
-    left.submissionLocked === right.submissionLocked
+    left.submissionLocked === right.submissionLocked &&
+    left.startedAt === right.startedAt
   );
 }
 

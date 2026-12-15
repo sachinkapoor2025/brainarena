@@ -281,6 +281,7 @@ export interface StoredChallengeSession {
   readonly hintsUsed: number;
   readonly incorrectCount: number;
   readonly submissionLocked: boolean;
+  readonly startedAt?: string;
 }
 
 export interface AnswerSubmission {

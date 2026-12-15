@@ -28,6 +28,16 @@ export interface CreatedGuestSession {
   readonly credential: string;
 }
 
+export interface GuestProgressView {
+  readonly profile: {
+    readonly kind: "guest";
+    readonly status: GuestSession["status"];
+    readonly issuedAt: string;
+    readonly lastActivityAt: string;
+  };
+  readonly progress: GuestProgress;
+}
+
 export interface GuestMergeOutcome {
   readonly session: GuestSession;
   readonly pointsApplied: number;
@@ -51,6 +61,9 @@ export function createGuestSessionService(deps: GuestSessionServiceDeps) {
     },
     getByCredential(credential: string): Promise<ServiceResult<GuestSession>> {
       return authenticate(deps, credential);
+    },
+    progress(credential: string): Promise<ServiceResult<GuestProgressView>> {
+      return readProgress(deps, credential);
     },
     recordProgress(input: {
       readonly sessionId: string;
@@ -166,7 +179,10 @@ async function refresh(
   }
   const now = deps.clock.nowIso();
   if (!guestSessionExpired(session, now)) {
-    return { ok: true, data: session };
+    if (session.status !== "active" || session.lastActivityAt === now) {
+      return { ok: true, data: session };
+    }
+    return rememberActivity(deps, session, now);
   }
   const renewed = renewGuestToken(session, now);
   if (renewed === null) {
@@ -193,6 +209,49 @@ async function refresh(
     throw error;
   }
   return { ok: true, data: active };
+}
+
+async function rememberActivity(
+  deps: GuestSessionServiceDeps,
+  session: GuestSession,
+  now: string,
+): Promise<ServiceResult<GuestSession>> {
+  const touched: GuestSession = { ...session, lastActivityAt: now };
+  try {
+    await deps.guests.save(touched);
+  } catch (error) {
+    if (!isPersistenceConflict(error, "revision_conflict")) {
+      throw error;
+    }
+    const current = await deps.guests.findById(session.id);
+    if (current !== null && current.status === "active") {
+      return { ok: true, data: current };
+    }
+    throw error;
+  }
+  return { ok: true, data: touched };
+}
+
+async function readProgress(
+  deps: GuestSessionServiceDeps,
+  credential: string,
+): Promise<ServiceResult<GuestProgressView>> {
+  const session = await authenticate(deps, credential);
+  if (!session.ok) {
+    return session;
+  }
+  return {
+    ok: true,
+    data: {
+      profile: {
+        kind: "guest",
+        status: session.data.status,
+        issuedAt: session.data.issuedAt,
+        lastActivityAt: session.data.lastActivityAt,
+      },
+      progress: session.data.progress,
+    },
+  };
 }
 
 async function recordProgress(

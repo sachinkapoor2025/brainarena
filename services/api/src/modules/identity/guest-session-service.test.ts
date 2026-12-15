@@ -78,6 +78,61 @@ test("a guest session is created and retrieved by the server credential", async 
   assert.equal(again.ok && again.data.session.id, created.data.session.id);
 });
 
+test("two guest sessions receive different server identities", async () => {
+  const { guests } = harness();
+  const first = await mustCreate(guests);
+  const second = await mustCreate(guests);
+  assert.notEqual(first.session.id, second.session.id);
+  assert.notEqual(first.credential, second.credential);
+  const replay = await guests.create("create-key-1");
+  assert.equal(replay.ok && replay.data.session.id, first.session.id);
+  assert.equal(replay.ok && replay.data.credential, first.credential);
+});
+
+test("a valid guest request records activity and an expired credential stays rejected", async () => {
+  const { guests, clock } = harness();
+  const created = await mustCreate(guests);
+  clock.advance(60 * 60 * 1000);
+  const active = await guests.getByCredential(created.credential);
+  assert.equal(active.ok, true);
+  if (!active.ok) {
+    return;
+  }
+  assert.equal(active.data.lastActivityAt, clock.nowIso());
+  assert.equal(active.data.tokenExpiresAt, created.session.tokenExpiresAt);
+  clock.advance(GUEST_INACTIVITY_MS - 1000);
+  const still = await guests.getByCredential(created.credential);
+  assert.equal(still.ok, true);
+  clock.advance(GUEST_INACTIVITY_MS);
+  const expired = await guests.getByCredential(created.credential);
+  assert.equal(expired.ok, false);
+  if (!expired.ok) {
+    assert.equal(expired.code, "session_expired");
+  }
+});
+
+test("guest progress stays with the credential that earned it", async () => {
+  const { guests } = harness();
+  const first = await mustCreate(guests);
+  const second = await mustCreate(guests);
+  const recorded = await guests.recordProgress({
+    sessionId: first.session.id,
+    completedChallengeId: "mango",
+    points: 85,
+    achievementIds: [],
+  });
+  assert.equal(recorded.ok && recorded.data.progress.seasonPoints, 85);
+  const own = await guests.progress(first.credential);
+  const other = await guests.progress(second.credential);
+  assert.equal(own.ok && own.data.profile.kind, "guest");
+  assert.equal(own.ok && own.data.progress.seasonPoints, 85);
+  assert.deepEqual(own.ok ? own.data.progress.completedChallengeIds : [], ["mango"]);
+  assert.equal(JSON.stringify(own.ok ? own.data : null).includes(first.session.id), false);
+  assert.equal(other.ok && other.data.progress.seasonPoints, 0);
+  const missing = await guests.progress("not-a-real-credential");
+  assert.equal(missing.ok, false);
+});
+
 test("an unknown guest session and an unknown credential are rejected", async () => {
   const { guests } = harness();
   const unknown = await guests.getById("guest-missing");

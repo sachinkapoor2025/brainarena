@@ -324,6 +324,9 @@ async function route(
   if (method === "POST" && path === "/guest-sessions") {
     return createGuest(request, guests);
   }
+  if (method === "GET" && path === "/guest-sessions/current/progress") {
+    return readGuestProgress(request, guests);
+  }
   if (method === "GET" && path === "/guest-sessions/current") {
     return readGuest(request, guests);
   }
@@ -741,6 +744,18 @@ async function createGuest(
   }
   const created = await guests.create(key.data);
   return { status: created.ok ? 201 : statusForError(created.code), result: created };
+}
+
+async function readGuestProgress(
+  request: IncomingMessage,
+  guests: ReturnType<typeof createGuestSessionService>,
+): Promise<{ status: number; result: ServiceResult<unknown> }> {
+  const presented = presentedCredential(request);
+  if (presented.kind !== "guest") {
+    return unauthenticated("A guest credential is required.");
+  }
+  const progress = await guests.progress(presented.credential);
+  return { status: progress.ok ? 200 : statusForError(progress.code), result: progress };
 }
 
 async function readGuest(

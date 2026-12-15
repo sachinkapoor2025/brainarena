@@ -3,7 +3,7 @@ import test from "node:test";
 import type { PublishedChallenge, RegisteredPlayer } from "@brainarena/shared-types";
 import { createMemoryAdapters } from "../../adapters/memory.js";
 import { presentProgression } from "../progression/progression.js";
-import { GUEST_INACTIVITY_MS } from "../identity/session-policy.js";
+import { GUEST_INACTIVITY_MS, UNFINISHED_CHALLENGE_MS } from "../identity/session-policy.js";
 import { createGuestSessionService } from "../identity/guest-session-service.js";
 import {
   createChallengeAttemptService,
@@ -58,6 +58,24 @@ function harness() {
   });
   return { adapters, clock, guests, attempts };
 }
+
+test("an unfinished challenge expires after seven days and awards no points", async () => {
+  const { attempts, guests, adapters, clock } = harness();
+  const guest = await openGuest(guests);
+  const started = await start(attempts, guest.credential, "ranked", "start-expire");
+  assert.equal(started.startedAt, clock.nowIso());
+  clock.advance(UNFINISHED_CHALLENGE_MS);
+  const completed = await attempts.complete(
+    command(guest.credential, started.id, "complete-expire"),
+  );
+  assert.equal(completed.ok, false);
+  if (!completed.ok) {
+    assert.equal(completed.code, "session_expired");
+  }
+  assert.equal(await adapters.ledger.findAward(`guest:${guest.session.id}`, "mango", 1), null);
+  const progress = await guests.progress(guest.credential);
+  assert.equal(progress.ok && progress.data.progress.seasonPoints, 0);
+});
 
 test("a ranked solve scores 100 and a repeated completion does not award again", async () => {
   const { attempts, guests, adapters } = harness();

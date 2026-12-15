@@ -52,6 +52,58 @@ test("sign-in creates one profile and a retry does not create another", async ()
   }
 });
 
+test("guest progress is retrieved by credential and a submitted score is not stored", async () => {
+  const harness = await listen();
+  try {
+    const first = await createGuest(harness, "guest-progress-1");
+    const second = await createGuest(harness, "guest-progress-2");
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    const firstBody = (await first.json()) as {
+      data: { credential: string; session: { id: string } };
+    };
+    const secondBody = (await second.json()) as { data: { credential: string } };
+    assert.notEqual(firstBody.data.credential, secondBody.data.credential);
+    const stored = await harness.adapters.guests.findById(firstBody.data.session.id);
+    assert.ok(stored !== null);
+    await harness.adapters.guests.save({
+      ...stored,
+      progress: { seasonPoints: 40, achievementIds: [], completedChallengeIds: ["mango"] },
+    });
+    const own = await fetch(`${harness.base}/guest-sessions/current/progress`, {
+      headers: { authorization: `Guest ${firstBody.data.credential}` },
+    });
+    assert.equal(own.status, 200);
+    const ownBody = (await own.json()) as {
+      data: { profile: { kind: string }; progress: { seasonPoints: number } };
+    };
+    assert.equal(ownBody.data.profile.kind, "guest");
+    assert.equal(ownBody.data.progress.seasonPoints, 40);
+    assert.equal(JSON.stringify(ownBody).includes(firstBody.data.session.id), false);
+    assert.equal(JSON.stringify(ownBody).includes(firstBody.data.credential), false);
+    const other = await fetch(`${harness.base}/guest-sessions/current/progress`, {
+      headers: { authorization: `Guest ${secondBody.data.credential}` },
+    });
+    const otherBody = (await other.json()) as { data: { progress: { seasonPoints: number } } };
+    assert.equal(other.status, 200);
+    assert.equal(otherBody.data.progress.seasonPoints, 0);
+    const forged = await fetch(`${harness.base}/guest-sessions/current/progress`, {
+      method: "POST",
+      headers: {
+        authorization: `Guest ${firstBody.data.credential}`,
+        "content-type": "application/json",
+        "idempotency-key": "forge-score",
+      },
+      body: JSON.stringify({ seasonPoints: 999, score: 999 }),
+    });
+    assert.equal(forged.status, 404);
+    const after = await harness.adapters.guests.findById(firstBody.data.session.id);
+    assert.equal(after?.progress.seasonPoints, 40);
+  } finally {
+    await close(harness.server);
+  }
+});
+
 test("guest transfer follows profile creation and a failed merge leaves both records", async () => {
   const harness = await listen();
   try {

@@ -1,5 +1,6 @@
 export const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const GUEST_INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000;
+export const UNFINISHED_CHALLENGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const REGISTERED_INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000;
 export const REGISTERED_ABSOLUTE_MS = 90 * 24 * 60 * 60 * 1000;
 export const ADMIN_IDLE_MS = 30 * 60 * 1000;
@@ -18,6 +19,24 @@ export function guestSessionExpired(session: GuestClockSession, now: string): bo
     return true;
   }
   return nowMs - activity >= GUEST_INACTIVITY_MS || nowMs >= token;
+}
+
+export function unfinishedChallengeExpired(
+  session: { readonly phase: string; readonly startedAt?: string },
+  now: string,
+): boolean {
+  if (session.phase === "completed" || session.phase === "revealed") {
+    return false;
+  }
+  if (session.startedAt === undefined) {
+    return false;
+  }
+  const started = Date.parse(session.startedAt);
+  const nowMs = Date.parse(now);
+  if (Number.isNaN(started) || Number.isNaN(nowMs)) {
+    return true;
+  }
+  return nowMs - started >= UNFINISHED_CHALLENGE_MS;
 }
 
 export function renewGuestToken(session: GuestClockSession, now: string): GuestClockSession | null {
