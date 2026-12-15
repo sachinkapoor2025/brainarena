@@ -25,6 +25,14 @@ applications:
         build:
           commands:
             - cd ../.. && npx pnpm --filter @brainarena/admin-web... build
+            - >-
+              cd ../.. && for dir in apps/admin-web/node_modules/*; do
+              name=$(basename "$dir");
+              case "$name" in .bin|.pnpm) continue ;; esac;
+              if [ ! -e "node_modules/$name" ]; then
+              ln -sfn "../apps/admin-web/node_modules/$name" "node_modules/$name";
+              fi;
+              done
       artifacts:
         baseDirectory: .next
         files:

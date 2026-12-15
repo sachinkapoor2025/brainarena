@@ -42,6 +42,8 @@ test("the Amplify spec publishes player and admin from their own app roots", () 
   equal(admin.includes("cd ../.. && npx pnpm install"), true);
   equal(admin.includes("npx pnpm --filter @brainarena/admin-web... build"), true);
   equal(admin.includes("baseDirectory: .next"), true);
+  equal(admin.includes("ln -sfn"), true);
   equal(admin.includes("@brainarena/player-web"), false);
   equal(admin.includes("baseDirectory: dist"), false);
+  equal(player.includes("ln -sfn"), false);
 });
