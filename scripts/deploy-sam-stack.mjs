@@ -433,15 +433,19 @@ if (process.argv.includes("--self-test")) {
 } else {
   deploy().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
-    const output = error instanceof Error ? (error.output ?? "") : "";
-    const detail = `${message}\n${output}`
+    const output = (error instanceof Error ? (error.output ?? "") : "").slice(-4000);
+    const lines = `${message}\n${output}`
       .replace(/https?:\/\/\S+/g, "[redacted-url]")
-      .slice(0, 1200);
-    process.stderr.write(`${detail}\n`);
-    for (const line of detail.split("\n").slice(0, 8)) {
-      if (line.trim()) {
-        process.stdout.write(`::error::${line}\n`);
-      }
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const interesting = lines.filter((line) =>
+      /error|failed|no updates|no changes|exited|unavailable|disabled|Health|ChangeSet/i.test(line),
+    );
+    const shown = (interesting.length > 0 ? interesting : lines.slice(-12)).slice(0, 12);
+    process.stderr.write(`${shown.join("\n")}\n`);
+    for (const line of shown) {
+      process.stdout.write(`::error::${line}\n`);
     }
     process.exit(1);
   });
