@@ -18,18 +18,19 @@ applications:
           - ../../node_modules/**/*
   - appRoot: apps/admin-web
     frontend:
+      buildPath: /
       phases:
         preBuild:
           commands:
-            - cd ../.. && npx pnpm install
+            - npx pnpm install
         build:
           commands:
-            - cd ../.. && npx pnpm --filter @brainarena/admin-web... build && cp -rL apps/admin-web/node_modules/next node_modules/next && cp -rL apps/admin-web/node_modules/react node_modules/react && cp -rL apps/admin-web/node_modules/react-dom node_modules/react-dom && test -d node_modules/next && cd apps/admin-web
+            - npx pnpm --filter @brainarena/admin-web... build && node scripts/amplify-admin-link-next.mjs
       artifacts:
-        baseDirectory: .next
+        baseDirectory: apps/admin-web/.next
         files:
           - "**/*"
       cache:
         paths:
-          - ../../node_modules/**/*
-          - .next/cache/**/*
+          - node_modules/**/*
+          - apps/admin-web/.next/cache/**/*
