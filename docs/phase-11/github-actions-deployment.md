@@ -6,7 +6,15 @@ The approved account is `796174527529`. The region is `us-east-1`. The artifact 
 
 ## DEV
 
-A push to `dev` runs `verify`, then `deploy-dev`, for `github.sha`. The deploy job checks out that same commit. It deploys only `brainarena-dev`, using `infrastructure/parameters/dev.json`. It does not poll another workflow. A pull request into `dev` does not start `deploy-dev`.
+A push to `dev` runs `verify`, then `deploy-dev`, and only then `host-dev`, for `github.sha`. The deploy job checks out that same commit. It deploys only `brainarena-dev`, using `infrastructure/parameters/dev.json`. It does not poll another workflow. A pull request into `dev` does not start `deploy-dev` or `host-dev`.
+
+`verify` checks formatting, lint, types, tests, the workspace build, and `sam validate` plus `sam build`. It also runs `scripts/validate-deploy-workflow.mjs`. None of those steps receive AWS credentials.
+
+`deploy-dev` deploys `brainarena-dev` and then checks that the stack is `CREATE_COMPLETE` or `UPDATE_COMPLETE` and that `GET https://m5v4hkflsi.execute-api.us-east-1.amazonaws.com/health` returns HTTP 200 with `ok: true`. The deploy script repeats the stack, health, table, and worker checks. A failed health check fails the job.
+
+`host-dev` needs `deploy-dev` and requires `needs.deploy-dev.result == 'success'`. It starts Amplify `RELEASE` jobs for `brainarena-player` (`d1ol3nxdq7kgy`) and `brainarena-admin` (`d3484357ufz8ii`) on the `dev` branch only, waits for both jobs, and checks that each job built `github.sha` and that both public URLs serve the BrainArena applications. A failed player or admin job fails `host-dev`. This workflow does not start a `main` hosting release. The deployer uses `brainarena-github-deploy-hosting` for `amplify:StartJob`, `ListJobs`, `GetJob`, `GetApp`, and `GetBranch` on those two `dev` branches only.
+
+The account has no GitHub OIDC provider and no GitHub Actions deployment role. The workflow keeps the existing `brainarena-github-deployer` access-key secrets. It does not create an OIDC provider or a new role.
 
 ## PROD
 

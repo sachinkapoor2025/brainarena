@@ -39,6 +39,7 @@ if (fs.existsSync("scripts/wait-for-workflow.mjs")) {
 const verify = jobBody("verify");
 const deployDev = jobBody("deploy-dev");
 const deployProd = jobBody("deploy-prod");
+const hostDev = jobBody("host-dev");
 const credentialAction =
   "aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e";
 
@@ -52,6 +53,9 @@ requireText(verify, "pnpm lint");
 requireText(verify, "pnpm typecheck");
 requireText(verify, "pnpm test");
 requireText(verify, "pnpm build");
+requireText(verify, "node scripts/validate-deploy-workflow.mjs");
+requireText(verify, "sam validate --lint --template-file infrastructure/template.yaml");
+requireText(verify, "sam build --template-file infrastructure/template.yaml");
 requireText(verify, "ref: ${{ github.sha }}");
 rejectText(verify, "BRAINARENA_AWS_");
 rejectText(verify, "configure-aws-credentials");
@@ -67,6 +71,8 @@ requireText(deployDev, "cancel-in-progress: false");
 requireText(deployDev, "STACK_NAME: brainarena-dev");
 requireText(deployDev, "infrastructure/parameters/dev.json");
 requireText(deployDev, "ref: ${{ github.sha }}");
+requireText(deployDev, "https://m5v4hkflsi.execute-api.us-east-1.amazonaws.com/health");
+requireText(deployDev, "UPDATE_COMPLETE");
 requireText(deployDev, credentialAction);
 rejectText(deployDev, "environment:");
 rejectText(deployDev, "refs/heads/main");
@@ -82,9 +88,25 @@ requireText(deployProd, "STACK_NAME: brainarena-prod");
 requireText(deployProd, "infrastructure/parameters/prod.json");
 requireText(deployProd, "ref: ${{ github.sha }}");
 requireText(deployProd, credentialAction);
+rejectText(deployProd, "m5v4hkflsi");
+rejectText(deployProd, "start-amplify-release");
 if (deployProd.indexOf("environment: production") > deployProd.indexOf("steps:")) {
   errors.push("production environment is not declared before the job steps");
 }
+
+requireText(hostDev, "needs:\n      - verify\n      - deploy-dev");
+requireText(hostDev, "github.event_name == 'push'");
+requireText(hostDev, "github.ref == 'refs/heads/dev'");
+requireText(hostDev, "needs.verify.result == 'success'");
+requireText(hostDev, "needs.deploy-dev.result == 'success'");
+requireText(hostDev, "group: host-brainarena-dev");
+requireText(hostDev, "cancel-in-progress: false");
+requireText(hostDev, "ref: ${{ github.sha }}");
+requireText(hostDev, credentialAction);
+requireText(hostDev, "node scripts/start-amplify-release.mjs");
+rejectText(hostDev, "environment:");
+rejectText(hostDev, "refs/heads/main");
+rejectText(hostDev, "sam deploy");
 
 for (const [label, job] of [
   ["deploy-dev", deployDev],
@@ -122,10 +144,20 @@ rejectText(workflow, "ACTIONS_STEP_DEBUG");
 rejectText(workflow, "id-token:");
 rejectText(workflow, "actions: write");
 
+const hostingScript = fs.readFileSync("scripts/start-amplify-release.mjs", "utf8");
+requireText(hostingScript, "d1ol3nxdq7kgy");
+requireText(hostingScript, "d3484357ufz8ii");
+requireText(hostingScript, "https://dev.d1ol3nxdq7kgy.amplifyapp.com");
+requireText(hostingScript, "https://dev.d3484357ufz8ii.amplifyapp.com");
+requireText(hostingScript, "complete your first deployment");
+rejectText(hostingScript, "d1j6yix20haedw");
+rejectText(hostingScript, "d3ofe1qwclszdy");
+
 const scripts = [
   "scripts/sam-parameter-overrides.mjs",
   "scripts/inspect-cloudformation-changeset.mjs",
   "scripts/deploy-sam-stack.mjs",
+  "scripts/start-amplify-release.mjs",
 ];
 for (const script of scripts) {
   const check = spawnSync(process.execPath, ["--check", script], { encoding: "utf8" });

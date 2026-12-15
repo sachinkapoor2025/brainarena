@@ -4,6 +4,9 @@ name: Pipeline
 # deploy job. Deploy jobs start only after verify succeeds for this commit.
 # The production job uses the production environment, so GitHub holds every
 # production step, including AWS authentication, until a reviewer approves it.
+# A push to dev deploys the backend only after verify. Amplify DEV releases
+# start only after that backend deployment and its health check succeed.
+# Pull requests and the production job do not start Amplify.
 on:
   pull_request:
     branches:
@@ -21,7 +24,7 @@ jobs:
   verify:
     name: Format, lint, typecheck, test, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: ci-${{ github.ref }}
       cancel-in-progress: true
@@ -42,6 +45,9 @@ jobs:
         with:
           cache: true
 
+      - name: Check the deployment workflow
+        run: node scripts/validate-deploy-workflow.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -59,6 +65,18 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Set up SAM CLI
+        uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
+        with:
+          use-installer: true
+          version: 1.169.0
+
+      - name: Validate and build the backend
+        run: |
+          make --version
+          sam validate --lint --template-file infrastructure/template.yaml
+          sam build --template-file infrastructure/template.yaml
 
   deploy-dev:
     name: Deploy DEV
@@ -123,6 +141,20 @@ jobs:
           BRAINARENA_DEPLOY_CONFIRM: execute
         run: node scripts/deploy-sam-stack.mjs
 
+      - name: Verify the DEV stack and API health
+        run: |
+          status=$(aws cloudformation describe-stacks --stack-name brainarena-dev --query "Stacks[0].StackStatus" --output text)
+          echo "Stack status: $status"
+          if [ "$status" != "UPDATE_COMPLETE" ] && [ "$status" != "CREATE_COMPLETE" ]; then
+            exit 1
+          fi
+          code=$(curl -sS -o health.json -w "%{http_code}" https://m5v4hkflsi.execute-api.us-east-1.amazonaws.com/health)
+          echo "Health HTTP $code"
+          cat health.json
+          echo
+          test "$code" = "200"
+          node -e "const body=JSON.parse(require('fs').readFileSync('health.json','utf8')); if(body.ok!==true) process.exit(1);"
+
   deploy-prod:
     name: Deploy PROD
     needs: verify
@@ -186,3 +218,41 @@ jobs:
         env:
           BRAINARENA_DEPLOY_CONFIRM: execute
         run: node scripts/deploy-sam-stack.mjs
+
+  host-dev:
+    name: Host DEV
+    needs:
+      - verify
+      - deploy-dev
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && needs.verify.result == 'success' && needs.deploy-dev.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: host-brainarena-dev
+      cancel-in-progress: false
+    env:
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      EXPECTED_ACCOUNT: "796174527529"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-access-key-id: ${{ secrets.BRAINARENA_AWS_ACCESS_KEY_ID }}
+          aws-region: us-east-1
+          aws-secret-access-key: ${{ secrets.BRAINARENA_AWS_SECRET_ACCESS_KEY }}
+          mask-aws-account-id: false
+
+      - name: Start the DEV Amplify releases
+        run: node scripts/start-amplify-release.mjs
