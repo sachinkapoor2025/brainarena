@@ -49,7 +49,7 @@ export function parseSamDeployLog(text, stackName) {
   if (text.includes(`brainarena-${stackName === "brainarena-dev" ? "prod" : "dev"}`)) {
     throw new Error("SAM output names the other stage.");
   }
-  if (/no changes to deploy/i.test(text)) {
+  if (/no changes to deploy|no updates are to be performed/i.test(text)) {
     return { empty: true };
   }
   const matches = text.match(
@@ -78,7 +78,9 @@ function run(command, args, { echo = true, combine = false } = {}) {
     throw result.error;
   }
   if (result.status !== 0) {
-    throw new Error(`${command} exited ${result.status}`);
+    const error = new Error(`${command} exited ${result.status}`);
+    error.output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+    throw error;
   }
   const stdout = result.stdout ?? "";
   return combine ? `${stdout}${result.stderr ?? ""}` : stdout;
@@ -313,27 +315,37 @@ async function deploy() {
   if (overrides.errors.length > 0) {
     throw new Error(overrides.errors.join(" "));
   }
-  const deployLog = run(
-    "sam",
-    [
-      "deploy",
-      "--template-file",
-      ".aws-sam/build/template.yaml",
-      "--stack-name",
-      stackName,
-      "--region",
-      region,
-      "--capabilities",
-      "CAPABILITY_NAMED_IAM",
-      "--s3-bucket",
-      bucket,
-      "--no-execute-changeset",
-      "--no-fail-on-empty-changeset",
-      "--parameter-overrides",
-      ...overrides.overrides,
-    ],
-    { combine: true },
-  );
+  let deployLog;
+  try {
+    deployLog = run(
+      "sam",
+      [
+        "deploy",
+        "--template-file",
+        ".aws-sam/build/template.yaml",
+        "--stack-name",
+        stackName,
+        "--region",
+        region,
+        "--capabilities",
+        "CAPABILITY_NAMED_IAM",
+        "--s3-bucket",
+        bucket,
+        "--no-execute-changeset",
+        "--no-fail-on-empty-changeset",
+        "--parameter-overrides",
+        ...overrides.overrides,
+      ],
+      { combine: true },
+    );
+  } catch (error) {
+    const output = error instanceof Error ? (error.output ?? "") : "";
+    if (!/no changes to deploy|no updates are to be performed/i.test(output)) {
+      throw error;
+    }
+    process.stdout.write(output);
+    deployLog = output;
+  }
   const parsed = parseSamDeployLog(deployLog, stackName);
   if (!parsed.empty) {
     const document = collectChangeSet(stackName, parsed.arn);
@@ -391,6 +403,13 @@ function selfTest() {
     throw new Error("An empty change set was not recognized.");
   }
   const arn = `arn:aws:cloudformation:${region}:${account}:changeSet/samcli-deploy1797224044/0ebcd141-56bc-45c4-a4c3-16e0add3400d`;
+  const noUpdates = parseSamDeployLog(
+    `Status: FAILED. Reason: No updates are to be performed. ${arn}\n`,
+    "brainarena-dev",
+  );
+  if (!noUpdates.empty) {
+    throw new Error("A no-update change set was treated as a deployment.");
+  }
   const created = parseSamDeployLog(`Changeset created successfully. ${arn}\n`, "brainarena-dev");
   if (created.arn !== arn) {
     throw new Error("The change set ARN was not read.");
