@@ -107,6 +107,7 @@ export interface AccountProgressData {
   readonly points: number | null;
   readonly completedCount: number | null;
   readonly achievementIds: readonly string[];
+  readonly completedChallengeIds: readonly string[];
 }
 
 export function accountProgressSummary(data: AccountProgressData): {
@@ -830,8 +831,9 @@ function parseAccountProgress(
     return null;
   }
   const merged = stringList(progress["achievementIds"] ?? []);
+  const completedChallengeIds = stringList(progress["completedChallengeIds"] ?? []);
   const awarded = awardedIds(achievements);
-  if (merged === null || awarded === null) {
+  if (merged === null || awarded === null || completedChallengeIds === null) {
     return null;
   }
   const achievementIds = [...merged];
@@ -845,6 +847,7 @@ function parseAccountProgress(
     points,
     completedCount,
     achievementIds,
+    completedChallengeIds,
   };
 }
 

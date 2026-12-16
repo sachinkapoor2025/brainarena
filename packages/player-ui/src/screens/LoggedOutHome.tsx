@@ -41,28 +41,26 @@ export function LoggedOutHome({
   }, [auth]);
   return (
     <View style={{ gap: spacing["2xl"], maxWidth: "100%" }}>
-      <PreviewNotice message={loggedOutPreview.notice} />
+      {auth === undefined ? <PreviewNotice message={loggedOutPreview.notice} /> : null}
       {scoringFirst ? <ScoringCard /> : null}
       <View style={{ gap: spacing.sm }}>
-        <TypeText role="labelSm" uppercase color={colors.primary}>
+        <TypeText role="headlineLg" responsive>
           {signedIn ? playerGreeting(displayName) : guestGreeting}
         </TypeText>
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          {arrangement === "phone"
-            ? "Mobile web · no download"
-            : "Instant browser play · no install"}
+          Play in the browser
         </TypeText>
         <TypeText role="displayLg" responsive>
           THINK. PLAY. EXPLORE.
         </TypeText>
         <TypeText role="bodyLg" color={colors.onSurfaceVariant}>
-          {arrangement === "phone"
-            ? loggedOutPreview.phoneLead
-            : auth === undefined
-              ? loggedOutPreview.desktopLead
-              : signedIn
-                ? "Today's daily challenge is not assigned. Recorded points stay with this account."
-                : "Today's daily challenge is not assigned. Season points stay with this guest session."}
+          {auth === undefined
+            ? arrangement === "phone"
+              ? loggedOutPreview.phoneLead
+              : loggedOutPreview.desktopLead
+            : signedIn
+              ? "Choose a zone and keep playing. Recorded points stay with this account."
+              : "Choose a zone and start playing. Season points stay with this guest session."}
         </TypeText>
         <PlayerProgress auth={auth} />
       </View>
@@ -81,20 +79,24 @@ export function LoggedOutHome({
         >
           Browse zones
         </Button>
-        <Button
-          variant="tertiary"
-          onPress={() => {
-            onNavigate(playerJourney.signIn);
-          }}
-        >
-          Sign In
-        </Button>
+        {signedIn ? null : (
+          <Button
+            variant="tertiary"
+            onPress={() => {
+              onNavigate(playerJourney.signIn);
+            }}
+          >
+            Sign In
+          </Button>
+        )}
       </View>
       {arrangement === "phone" ? (
         <View style={{ gap: spacing.sm }}>
           <TypeText role="titleMd">Guest Progress</TypeText>
           <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-            {loggedOutPreview.guestLine}
+            {auth === undefined
+              ? loggedOutPreview.guestLine
+              : "Season points stay on this guest session until you create an account."}
           </TypeText>
           <Button
             variant="secondary"
@@ -116,7 +118,7 @@ export function LoggedOutHome({
           <InfoCard
             eyebrow="World & Country"
             title="Browse Any Country"
-            body="Explore country rankings without changing a registered country. The boards are a development preview, not a live ranking."
+            body="Country and world boards are separate. Rankings appear when a season is active."
             actionLabel="Leaderboards"
             onAction={() => {
               onNavigate(playerJourney.leaderboards);
@@ -133,7 +135,7 @@ function ScoringCard() {
     <InfoCard
       eyebrow="Fair scoring"
       title="60 Base + 40 Bonus"
-      body="The first wrong answer is free. Hints deduct 15 bonus points, with a maximum of 2. This is the scoring explanation. It does not calculate a result."
+      body="The first wrong answer is free. Each hint deducts 15 bonus points, and a puzzle accepts at most two hints."
     />
   );
 }

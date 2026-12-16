@@ -1168,7 +1168,11 @@ async function readProgress(
     status: 200,
     result: {
       ok: true,
-      data: { ...presentProgression(profile.data.playerId, stored), achievementIds },
+      data: {
+        ...presentProgression(profile.data.playerId, stored),
+        achievementIds,
+        completedChallengeIds: stored?.completedChallengeIds ?? [],
+      },
     },
   };
 }

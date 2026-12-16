@@ -38,8 +38,8 @@ export function ZoneDiscovery({
         </TypeText>
         <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
           {auth === undefined
-            ? "Five zones. No challenges are published. A published challenge is not assigned as the daily case."
-            : "Five zones. Open a zone to see its published challenges. A published challenge is not assigned as the daily case."}
+            ? "Five zones. Open one when you are ready to play."
+            : "Five zones. Open one and play the games that are ready."}
         </TypeText>
       </View>
       {arrangement === "desktop" ? null : (

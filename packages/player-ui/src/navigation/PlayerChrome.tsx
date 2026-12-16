@@ -164,12 +164,14 @@ export function ShellNav({
   selectedId,
   docked,
   onSelect,
+  playerName = null,
 }: {
   label: string;
   items: readonly ShellDestination[];
   selectedId: string | null;
   docked: "bottom" | "rail" | "sidebar";
   onSelect: (path: string) => void;
+  playerName?: string | null;
 }) {
   const sidebar = docked === "sidebar";
   const rail = docked === "rail";
@@ -227,9 +229,9 @@ export function ShellNav({
             gap: spacing.xs,
           }}
         >
-          <TypeText role="titleMd">Guest</TypeText>
+          <TypeText role="titleMd">{playerName ?? "Guest"}</TypeText>
           <TypeText role="bodySm" color={colors.onSurfaceVariant}>
-            Not signed in
+            {playerName === null ? "Playing as a guest" : "Signed in"}
           </TypeText>
         </View>
       ) : null}

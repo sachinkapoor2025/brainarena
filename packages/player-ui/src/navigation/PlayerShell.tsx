@@ -1,5 +1,5 @@
 import { colors } from "@brainarena/ui-tokens";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SafeAreaView, ScrollView, useWindowDimensions, View } from "react-native";
 import { challengePanelWidth, resolvePlayerRoute, shellChrome, shellDestinations } from "./routes";
 import type { PlayerPlatform } from "./routes";
@@ -10,6 +10,7 @@ import { Quirk } from "../components/Quirk";
 import { ChallengeDesktopPanel } from "../screens/challenge/ChallengeExperience";
 import { ChallengeSessionProvider } from "../screens/challenge/session";
 import { PlayerScreens } from "../screens/PlayerScreens";
+import { loadAuthenticatedDisplayName } from "../screens/player-greeting";
 
 export function PlayerShell({
   path,
@@ -25,12 +26,27 @@ export function PlayerShell({
   pushRegistration?: PushRegistrationSource;
 }) {
   const route = resolvePlayerRoute(path, platform);
+  const [playerName, setPlayerName] = useState<string | null>(null);
   useEffect(() => {
     if (auth === undefined) {
       return;
     }
     void auth.ensureGuest();
   }, [auth]);
+  useEffect(() => {
+    if (auth === undefined) {
+      return;
+    }
+    let active = true;
+    void loadAuthenticatedDisplayName(auth).then((name) => {
+      if (active) {
+        setPlayerName(name);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [auth, path]);
   const { width } = useWindowDimensions();
   const chrome = shellChrome(route, width, platform);
   const destinations = shellDestinations(chrome.pattern);
@@ -65,6 +81,7 @@ export function PlayerShell({
                 selectedId={chrome.activeDestination}
                 docked="sidebar"
                 onSelect={onNavigate}
+                playerName={playerName}
               />
             ) : null}
             <View style={{ flex: 1, minWidth: 0 }}>

@@ -223,7 +223,7 @@ export function PuzzlePlay({
       ) : null}
       {resting ? (
         <View style={{ gap: spacing.sm }}>
-          <TypeText role="titleLg">Cleared</TypeText>
+          <TypeText role="titleLg">Puzzle cleared</TypeText>
           <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
             {game.explanation}
           </TypeText>

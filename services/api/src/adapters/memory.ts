@@ -237,6 +237,7 @@ export function createMemoryAdapters(): MemoryAdapters {
               ownerId,
               commit.progressionZone,
               commit.award.award.finalScore,
+              commit.award.challengeId,
             ),
           );
         }

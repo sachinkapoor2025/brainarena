@@ -45,8 +45,8 @@ export function HomeDashboard({
   const zones = zonesForHome(arrangement);
   return (
     <View style={{ gap: spacing["2xl"], maxWidth: "100%" }}>
-      <PreviewNotice message={homePreview.notice} />
-      {preview === "guest" ? (
+      {auth === undefined ? <PreviewNotice message={homePreview.notice} /> : null}
+      {preview === "guest" && auth === undefined ? (
         <PreviewNotice message="Development-only guest preview. No server-issued guest session exists." />
       ) : null}
       <View
@@ -78,13 +78,15 @@ export function HomeDashboard({
           }}
         >
           <TypeText role="labelSm" uppercase color={colors.tertiary}>
-            {homePreview.dailyEyebrow}
+            {auth === undefined ? homePreview.dailyEyebrow : "Ready to play"}
           </TypeText>
           <TypeText role="headlineMd" color={colors.onDeepInk}>
-            {homePreview.dailyTitle}
+            {auth === undefined ? homePreview.dailyTitle : "Open a zone"}
           </TypeText>
           <TypeText role="bodyMd" color={colors.deepInkMuted}>
-            {homePreview.dailyBody}
+            {auth === undefined
+              ? homePreview.dailyBody
+              : "Pick a zone and start a game. Your points stay with this visit."}
           </TypeText>
         </View>
         <View

@@ -5,6 +5,7 @@ import type { PlayerPlatform, ResolvedPlayerRoute } from "../navigation/routes";
 import { RoutePlaceholder } from "../navigation/RoutePlaceholder";
 import type { QuirkPose } from "../styles";
 import { GuestEntryScreen } from "./GuestEntryScreen";
+import { ProductState } from "./ProductState";
 import { HomeDashboard } from "./HomeDashboard";
 import { LoggedOutHome } from "./LoggedOutHome";
 import { TransferScreen } from "./TransferScreen";
@@ -110,18 +111,52 @@ export function PlayerScreens({
     return <ProfileScreen pattern={pattern} onNavigate={onNavigate} auth={auth} />;
   }
   if (route.id === "privacy" || route.id === "ai") {
+    if (auth !== undefined) {
+      return (
+        <ProductState
+          title={route.id === "ai" ? "AI helper" : "Privacy"}
+          message={
+            route.id === "ai"
+              ? "Hints stay inside each game."
+              : "Privacy choices stay with your account."
+          }
+        />
+      );
+    }
     return <PrivacyScreen pattern={pattern} focus={route.id === "ai" ? "ai" : "privacy"} />;
   }
   if (route.id === "notifications") {
+    if (auth !== undefined) {
+      return <ProductState title="Notifications" message="You have no notifications." />;
+    }
     return <NotificationsScreen />;
   }
   if (route.id === "security") {
+    if (auth !== undefined) {
+      return (
+        <ProductState
+          title="Security"
+          message="This browser is using your current guest or account session."
+        />
+      );
+    }
     return <SecurityScreen pattern={pattern} />;
   }
   if (route.id === "reports") {
+    if (auth !== undefined) {
+      return <ProductState title="Reports" message="You have no reports." />;
+    }
     return <ReportsScreen />;
   }
   if (route.id === "deletion") {
+    if (auth !== undefined) {
+      return (
+        <ProductState
+          title="Account deletion"
+          message="Account deletion is not available from this screen."
+        />
+      );
+    }
     return <DeletionScreen />;
   }
   return (

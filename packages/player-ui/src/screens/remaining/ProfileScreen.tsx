@@ -52,18 +52,24 @@ export function ProfileScreen({
   }, [auth]);
   return (
     <View style={{ gap: spacing.xl, maxWidth: "100%" }}>
-      <PreviewNotice message="Recent plays below are labelled samples. They are not this visitor's records." />
+      {auth === undefined ? (
+        <PreviewNotice message="Recent plays below are labelled samples. They are not this visitor's records." />
+      ) : null}
       <View style={{ gap: spacing.xs }}>
-        <TypeText role="labelSm" uppercase color={colors.primary}>
-          No rank loaded
-        </TypeText>
+        {auth === undefined ? (
+          <TypeText role="labelSm" uppercase color={colors.primary}>
+            No rank loaded
+          </TypeText>
+        ) : null}
         <TypeText role="headlineLg" responsive>
           {playerGreeting(displayName)}
         </TypeText>
         <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
           {displayName === null
-            ? "No signed-in profile is loaded."
-            : "This name comes from the signed-in profile."}
+            ? auth === undefined
+              ? "No signed-in profile is loaded."
+              : "You are playing as a guest."
+            : "Your points stay with this account."}
         </TypeText>
       </View>
       {auth === undefined ? (
@@ -121,7 +127,7 @@ export function ProfileScreen({
           Achievements
         </Button>
       )}
-      {arrangement === "tablet" ? (
+      {arrangement === "tablet" && auth === undefined ? (
         <View style={{ gap: spacing.sm, maxWidth: "100%" }}>
           <Toggle
             variant="description"

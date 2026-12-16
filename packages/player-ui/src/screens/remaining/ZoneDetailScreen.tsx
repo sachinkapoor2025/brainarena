@@ -88,7 +88,7 @@ function LiveZone({
             {detail.eyebrow}
           </TypeText>
           <TypeText role="headlineLg" responsive>
-            Published challenges
+            Games
           </TypeText>
         </View>
       </View>
@@ -122,7 +122,7 @@ function EmptyZone({ slug, detail }: { slug: ZoneSlug; detail: ZoneDetail }) {
             {detail.eyebrow}
           </TypeText>
           <TypeText role="headlineLg" responsive>
-            No published challenges
+            No games yet
           </TypeText>
         </View>
       </View>
@@ -139,12 +139,9 @@ function EmptyZone({ slug, detail }: { slug: ZoneSlug; detail: ZoneDetail }) {
         }}
       >
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          Empty
+          Waiting
         </TypeText>
-        <TypeText role="bodyMd">
-          Drafts, rejected versions, and unpublished changes are not listed. A published challenge
-          does not become the daily case.
-        </TypeText>
+        <TypeText role="bodyMd">A game will show up here when it is ready to play.</TypeText>
       </View>
     </View>
   );

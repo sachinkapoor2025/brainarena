@@ -4,7 +4,6 @@ import { useState } from "react";
 import { View } from "react-native";
 import { TypeText } from "../../components/TypeText";
 import { homeArrangement } from "../screen-layout";
-import { PreviewNotice } from "../PreviewNotice";
 import { SegmentTabs } from "../SegmentTabs";
 import {
   leaderboardPath,
@@ -27,7 +26,6 @@ export function LeaderboardScreen({
   const board = selectLeaderboard({ scope, period });
   return (
     <View style={{ gap: spacing.xl, maxWidth: "100%" }}>
-      <PreviewNotice message={board.notice} />
       <View style={{ gap: spacing.sm }}>
         <TypeText role="labelSm" uppercase color={colors.primary}>
           {scope === "country" ? "Country board" : "World board"}

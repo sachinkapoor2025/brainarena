@@ -150,13 +150,13 @@ test("zone cards navigate to catalogue routes without opening gameplay", () => {
     zonesForHome("phone")
       .map((zone) => zone.slug)
       .join(","),
-    "mystery,funny,idea-lab,puzzle",
+    "mystery,funny,idea-lab,puzzle,what-if",
   );
   equal(
     zonesForHome("desktop")
       .map((zone) => zone.slug)
       .join(","),
-    "mystery,funny,idea-lab",
+    "mystery,funny,idea-lab,puzzle,what-if",
   );
   for (const zone of zoneCatalogue) {
     const route = resolvePlayerRoute(zonePath(zone.slug), "web");

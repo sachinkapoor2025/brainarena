@@ -401,9 +401,11 @@ export function GuestEntryScreen({
     <View style={{ gap: spacing["2xl"], maxWidth: "100%" }}>
       <View style={{ gap: spacing.sm }}>
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          {arrangement === "columns"
-            ? "No social SSO · email verification required"
-            : "Guest ready"}
+          {auth === undefined
+            ? arrangement === "columns"
+              ? "No social SSO · email verification required"
+              : "Guest ready"
+            : "Email and password"}
         </TypeText>
         <TypeText role="headlineLg" responsive>
           BrainArena Access
@@ -428,7 +430,7 @@ export function GuestEntryScreen({
         }}
       >
         {show("guest") ? (
-          <Section title="Jump Right In" eyebrow="24h token">
+          <Section title="Jump Right In" eyebrow={auth === undefined ? "24h token" : "Play now"}>
             <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
               {auth === undefined
                 ? "Play all 5 zones in a development preview. No guest token is issued, and progress is not stored on a server."

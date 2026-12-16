@@ -20,13 +20,17 @@ export function guestPlaySnapshot(
   };
 }
 
-export function accountPlaySnapshot(progress: {
-  readonly recorded: boolean;
-  readonly points: number | null;
-}): PlaySnapshot {
+export function accountPlaySnapshot(
+  progress: {
+    readonly recorded: boolean;
+    readonly points: number | null;
+    readonly completedChallengeIds?: readonly string[];
+  },
+  challengeId: string,
+): PlaySnapshot {
   return {
     points: progress.recorded ? progress.points : null,
-    completed: false,
+    completed: (progress.completedChallengeIds ?? []).includes(challengeId),
     label: "Recorded points",
   };
 }
@@ -40,7 +44,7 @@ export async function readPlaySnapshot(
     if (!account.ok) {
       return account;
     }
-    return { ok: true, data: accountPlaySnapshot(account.data) };
+    return { ok: true, data: accountPlaySnapshot(account.data, challengeId) };
   }
   const guest = await auth.readGuestProgress();
   if (!guest.ok) {

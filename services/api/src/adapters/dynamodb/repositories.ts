@@ -309,6 +309,7 @@ export function createDynamoAdapters(options: DynamoAdapterOptions): DynamoAdapt
               commit.award.playerId,
               commit.progressionZone,
               commit.award.award.finalScore,
+              commit.award.challengeId,
             ),
           );
         }
@@ -821,10 +822,11 @@ export function createDynamoAdapters(options: DynamoAdapterOptions): DynamoAdapt
     ownerId: string,
     zone: ZoneSlug,
     points: number,
+    challengeId: string,
   ): Promise<DynamoPut> {
     const current = await port.get({ tableName, key: progressionKey(ownerId) });
     const stored = current === null ? null : readProgression(current);
-    return progressWrite(applyAward(stored, ownerId, zone, points), current);
+    return progressWrite(applyAward(stored, ownerId, zone, points, challengeId), current);
   }
 
   function progressWrite(

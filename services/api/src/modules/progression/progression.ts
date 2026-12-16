@@ -11,6 +11,7 @@ export interface StoredProgression {
   readonly ownerId: string;
   readonly zones: readonly ZoneProgressFact[];
   readonly transferredTo: string | null;
+  readonly completedChallengeIds?: readonly string[];
 }
 
 export interface ProgressionZoneView {
@@ -50,15 +51,18 @@ export function applyAward(
   ownerId: string,
   zone: ZoneSlug,
   points: number,
+  challengeId?: string,
 ): StoredProgression {
   assertPoints(points);
   const base = current ?? { ownerId, zones: emptyZones(), transferredTo: null };
   if (base.ownerId !== ownerId) {
     throw new PersistenceRejectedError("The progression owner does not match.");
   }
+  const completedChallengeIds = withChallengeId(base.completedChallengeIds, challengeId);
   return {
     ownerId,
     transferredTo: base.transferredTo,
+    ...(completedChallengeIds === undefined ? {} : { completedChallengeIds }),
     zones: base.zones.map((fact) =>
       fact.zone === zone
         ? {
@@ -87,6 +91,10 @@ export function transferProgression(
     player: {
       ownerId: playerId,
       transferredTo: base.transferredTo,
+      completedChallengeIds: uniqueIds([
+        ...(base.completedChallengeIds ?? []),
+        ...(guest.completedChallengeIds ?? []),
+      ]),
       zones: zoneSlugs.map((zone) => {
         const left = factFor(base, zone);
         const right = factFor(guest, zone);
@@ -150,6 +158,9 @@ export function isStoredProgression(value: unknown): value is StoredProgression 
   if (value.transferredTo !== null && typeof value.transferredTo !== "string") {
     return false;
   }
+  if (!validChallengeIds(value.completedChallengeIds)) {
+    return false;
+  }
   if (value.zones.length !== zoneSlugs.length) {
     return false;
   }
@@ -177,6 +188,37 @@ function assertPoints(points: number): void {
   if (!Number.isInteger(points) || points < 0) {
     throw new PersistenceRejectedError("Progression points must be a non-negative integer.");
   }
+}
+
+function withChallengeId(
+  current: readonly string[] | undefined,
+  challengeId: string | undefined,
+): readonly string[] | undefined {
+  if (challengeId === undefined || challengeId.length === 0) {
+    return current;
+  }
+  const ids = current ?? [];
+  return ids.includes(challengeId) ? ids : [...ids, challengeId];
+}
+
+function uniqueIds(ids: readonly string[]): readonly string[] {
+  const unique: string[] = [];
+  for (const id of ids) {
+    if (!unique.includes(id)) {
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+function validChallengeIds(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  return value.every((id) => typeof id === "string" && id.length > 0 && id.length <= 80);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

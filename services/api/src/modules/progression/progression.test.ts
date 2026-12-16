@@ -31,6 +31,19 @@ test("a missing progression record is not reported as zero", () => {
   );
 });
 
+test("a ranked award records the challenge id once", () => {
+  const first = applyAward(null, "player-1", "puzzle", 100, "content_lantern");
+  const second = applyAward(first, "player-1", "puzzle", 85, "content_lantern");
+  assert.deepEqual(second.completedChallengeIds, ["content_lantern"]);
+  assert.equal(second.zones.find((zone) => zone.zone === "puzzle")?.completedCount, 2);
+  const stored = {
+    ownerId: "player-1",
+    transferredTo: null,
+    zones: first.zones,
+  };
+  assert.equal(presentProgression("player-1", stored).recorded, true);
+});
+
 test("guest progression transfers once", () => {
   const guest = applyAward(null, "guest:session-1", "puzzle", 60);
   const first = transferProgression(null, guest, "player-1");

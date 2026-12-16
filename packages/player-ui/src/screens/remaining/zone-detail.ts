@@ -31,7 +31,7 @@ export function zoneDetail(slug: ZoneSlug): ZoneDetail & { kind: typeof zoneDeta
     slug,
     eyebrow: zoneTitles[slug],
     progressLabel: null,
-    summary: "No challenges are published in this zone.",
+    summary: "No games in this zone yet.",
     rows: [],
   };
 }
@@ -40,6 +40,6 @@ export function zoneAction(_slug: ZoneSlug, _actionId: string) {
   return {
     startsChallenge: false as const,
     path: null,
-    notice: "This zone has no published challenge.",
+    notice: "This zone has no game yet.",
   };
 }
