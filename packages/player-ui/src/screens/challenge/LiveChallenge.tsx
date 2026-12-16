@@ -10,6 +10,7 @@ import type { CatalogueChallenge } from "../../auth/player-auth-client";
 import { ChoicePlay } from "./ChoicePlay";
 import { SequencePlay } from "./SequencePlay";
 import { StagePlay } from "./StagePlay";
+import { VisualPlay } from "./VisualPlay";
 import { findPlayableGame } from "./lantern-code";
 import { readPlaySnapshot, type PlaySnapshot } from "./play-progress";
 import { PuzzlePlay } from "./PuzzlePlay";
@@ -151,6 +152,20 @@ export function LiveChallenge({
         challengeId={challengeId}
         auth={auth}
         game={game}
+        initial={snapshot}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+  if (challenge?.visual !== undefined && snapshot !== null) {
+    return (
+      <VisualPlay
+        key={challengeId}
+        challengeId={challengeId}
+        title={challenge.title}
+        zone={challenge.zone}
+        visual={challenge.visual}
+        auth={auth}
         initial={snapshot}
         onNavigate={onNavigate}
       />

@@ -18,11 +18,18 @@ const packager = readFileSync(path.join(repoRoot, "scripts", "package-api.mjs"),
 
 test("roles trust only Lambda and stay inside this stack", () => {
   const principals = template.match(/Service: .+/g) ?? [];
-  assert.deepEqual(principals, [
-    "Service: lambda.amazonaws.com",
-    "Service: lambda.amazonaws.com",
-    "Service: lambda.amazonaws.com",
-  ]);
+  assert.deepEqual(
+    principals.filter((principal) => principal.includes("lambda.amazonaws.com")),
+    [
+      "Service: lambda.amazonaws.com",
+      "Service: lambda.amazonaws.com",
+      "Service: lambda.amazonaws.com",
+    ],
+  );
+  assert.deepEqual(
+    principals.filter((principal) => principal.includes("cloudfront.amazonaws.com")),
+    ["Service: cloudfront.amazonaws.com"],
+  );
   assert.doesNotMatch(
     template,
     /Action: \*|AdministratorAccess|cognito-idp:|AWS::Cognito::IdentityPool/,
@@ -41,6 +48,18 @@ test("roles trust only Lambda and stay inside this stack", () => {
     assert.match(block, /Service: lambda.amazonaws.com/);
     assert.doesNotMatch(block, /Principal:\s*\n\s+\*/);
   }
+});
+
+test("game images stay private until CloudFront serves a published path", () => {
+  assert.match(template, /BlockPublicAcls: true/);
+  assert.match(template, /RestrictPublicBuckets: true/);
+  assert.match(template, /OriginAccessControlOriginType: s3/);
+  assert.match(template, /\$\{MediaBucket.Arn\}\/uploads\/\*/);
+  assert.match(template, /\$\{MediaBucket.Arn\}\/published\/\*/);
+  assert.match(template, /uri.indexOf\("\/published\/"\) !== 0/);
+  assert.doesNotMatch(template, /PublicRead|Principal: "\*"/);
+  assert.match(template, /BRAINARENA_MEDIA_BUCKET/);
+  assert.match(template, /BRAINARENA_MEDIA_CDN_URL/);
 });
 
 test("worker table access cannot read challenge answers", () => {

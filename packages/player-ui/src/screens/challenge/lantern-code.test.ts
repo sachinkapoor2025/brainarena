@@ -12,6 +12,7 @@ test("the lantern code is the published puzzle and other titles stay plain chall
   assert.equal(findPlayableGame("The Missing Pattern"), null);
   assert.equal(findPlayableGame("The Right Order"), null);
   assert.equal(findPlayableGame("The Final Transmission"), null);
+  assert.equal(findPlayableGame("The Missing Artifact"), null);
   assert.equal(lanternCode.stages.length, 3);
   assert.equal(lanternCode.hints.length, 2);
   for (const stage of lanternCode.stages) {

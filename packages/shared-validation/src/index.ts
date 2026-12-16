@@ -27,6 +27,8 @@ export {
   contentListSchema,
   contentNextSchema,
   contentPublishSchema,
+  visualCompleteSchema,
+  visualUploadSchema,
   contentRejectSchema,
   contentRevisionSchema,
   contentSaveSchema,

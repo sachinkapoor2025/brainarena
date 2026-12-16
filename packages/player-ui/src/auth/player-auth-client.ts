@@ -81,6 +81,32 @@ export interface CatalogueStaged {
   readonly hintCount: number;
 }
 
+export interface CatalogueVisualRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface CatalogueVisualOption {
+  readonly id: string;
+  readonly label: string;
+  readonly region?: CatalogueVisualRegion;
+}
+
+export interface CatalogueVisual {
+  readonly mechanic: "visual";
+  readonly category: "scene-investigation" | "odd-one-out" | "hidden-object" | "visual-pattern";
+  readonly prompt: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+  readonly phoneUrl: string;
+  readonly desktopUrl: string;
+  readonly options: readonly CatalogueVisualOption[];
+  readonly hintCount: number;
+}
+
 export interface PlayableStageView {
   readonly index: number;
   readonly count: number;
@@ -98,6 +124,7 @@ export interface CatalogueChallenge {
   readonly choice?: CatalogueChoice;
   readonly sequence?: CatalogueSequence;
   readonly staged?: CatalogueStaged;
+  readonly visual?: CatalogueVisual;
 }
 
 export type ChallengePlayMode = "ranked" | "replay" | "practice";
@@ -1010,7 +1037,7 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
   ) {
     return null;
   }
-  const mechanics = ["choice", "sequence", "staged"].filter((key) => key in value);
+  const mechanics = ["choice", "sequence", "staged", "visual"].filter((key) => key in value);
   if (mechanics.length > 1) {
     return null;
   }
@@ -1020,6 +1047,13 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
       return null;
     }
     return { id, zone, version, title, sequence };
+  }
+  if ("visual" in value) {
+    const visual = readCatalogueVisual(value["visual"]);
+    if (visual === null) {
+      return null;
+    }
+    return { id, zone, version, title, visual };
   }
   if ("staged" in value) {
     const staged = readCatalogueStaged(value["staged"]);
@@ -1036,6 +1070,117 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
     return null;
   }
   return { id, zone, version, title, choice };
+}
+
+function readCatalogueVisual(value: unknown): CatalogueVisual | null {
+  if (!isRecord(value) || value["mechanic"] !== "visual") {
+    return null;
+  }
+  if (
+    "answerId" in value ||
+    "hints" in value ||
+    "explanation" in value ||
+    "uploadKey" in value ||
+    "phoneKey" in value ||
+    "desktopKey" in value ||
+    "sourceContentType" in value
+  ) {
+    return null;
+  }
+  const category = value["category"];
+  const prompt = value["prompt"];
+  const alt = value["alt"];
+  const width = value["width"];
+  const height = value["height"];
+  const phoneUrl = value["phoneUrl"];
+  const desktopUrl = value["desktopUrl"];
+  const hintCount = value["hintCount"];
+  const options = value["options"];
+  const categories = ["scene-investigation", "odd-one-out", "hidden-object", "visual-pattern"];
+  if (
+    typeof category !== "string" ||
+    !categories.includes(category) ||
+    typeof prompt !== "string" ||
+    prompt.length === 0 ||
+    typeof alt !== "string" ||
+    alt.length === 0 ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    width <= height ||
+    typeof phoneUrl !== "string" ||
+    typeof desktopUrl !== "string" ||
+    !phoneUrl.startsWith("https://") ||
+    !desktopUrl.startsWith("https://") ||
+    !phoneUrl.includes("/published/") ||
+    !desktopUrl.includes("/published/") ||
+    typeof hintCount !== "number" ||
+    !Number.isInteger(hintCount) ||
+    hintCount < 0 ||
+    hintCount > 2 ||
+    !Array.isArray(options) ||
+    options.length < 2 ||
+    options.length > 8
+  ) {
+    return null;
+  }
+  const parsed: CatalogueVisualOption[] = [];
+  const ids = new Set<string>();
+  for (const option of options) {
+    if (!isRecord(option) || "answerId" in option) {
+      return null;
+    }
+    const id = option["id"];
+    const label = option["label"];
+    if (typeof id !== "string" || typeof label !== "string" || ids.has(id)) {
+      return null;
+    }
+    ids.add(id);
+    const region = readVisualRegion(option["region"]);
+    if ("region" in option && region === null) {
+      return null;
+    }
+    parsed.push(region === null || region === undefined ? { id, label } : { id, label, region });
+  }
+  return {
+    mechanic: "visual",
+    category: category as CatalogueVisual["category"],
+    prompt,
+    alt,
+    width,
+    height,
+    phoneUrl,
+    desktopUrl,
+    options: parsed,
+    hintCount,
+  };
+}
+
+function readVisualRegion(value: unknown): CatalogueVisualRegion | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  const x = value["x"];
+  const y = value["y"];
+  const width = value["width"];
+  const height = value["height"];
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    x < 0 ||
+    y < 0 ||
+    width <= 0 ||
+    height <= 0 ||
+    x + width > 100 ||
+    y + height > 100
+  ) {
+    return null;
+  }
+  return { x, y, width, height };
 }
 
 function readCatalogueStaged(value: unknown): CatalogueStaged | null {

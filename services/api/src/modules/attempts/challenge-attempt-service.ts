@@ -760,7 +760,7 @@ async function pinnedPlay(
   if (live === null || live.version !== session.challengeVersion) {
     return null;
   }
-  if (live.sequence !== undefined || live.staged !== undefined) {
+  if (live.sequence !== undefined || live.staged !== undefined || live.visual !== undefined) {
     return null;
   }
   const answerId = await deps.catalogue.correctAnswerId(session.challengeId);
@@ -781,7 +781,7 @@ async function pinnedPlay(
 function playFromVersion(version: {
   readonly answerId: string;
   readonly zone: ZoneSlug;
-  readonly mechanic?: "choice" | "sequence" | "staged";
+  readonly mechanic?: "choice" | "sequence" | "staged" | "visual";
   readonly options?: readonly { readonly id: string; readonly label: string }[];
   readonly order?: readonly string[];
   readonly stages?: readonly {
@@ -810,7 +810,9 @@ function playFromVersion(version: {
     answerId: version.answerId,
     zone: version.zone,
     optionIds:
-      version.mechanic === "choice" ? (version.options?.map((option) => option.id) ?? []) : null,
+      version.mechanic === "choice" || version.mechanic === "visual"
+        ? (version.options?.map((option) => option.id) ?? [])
+        : null,
     order: version.mechanic === "sequence" ? [...(version.order ?? [])] : null,
     stages:
       version.mechanic === "staged"

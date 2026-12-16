@@ -3,7 +3,7 @@ import { adminProxyAuthorization } from "../../../../src/admin-proxy-auth";
 export const dynamic = "force-dynamic";
 
 const identifier = /^[A-Za-z0-9_-]{1,80}$/;
-const actions = new Set(["versions", "submit", "approve", "reject", "publish"]);
+const actions = new Set(["versions", "submit", "approve", "reject", "publish", "assets"]);
 
 type Context = { params: Promise<{ path?: string[] }> };
 

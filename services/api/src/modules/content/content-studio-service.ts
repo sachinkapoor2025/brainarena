@@ -6,7 +6,9 @@ import type {
   ContentSummary,
   ContentVersion,
   PublishedChallenge,
+  VisualSourceType,
 } from "@brainarena/shared-types";
+import { VISUAL_MIN_HEIGHT, VISUAL_MIN_WIDTH } from "@brainarena/shared-types";
 import {
   contentApproveSchema,
   contentDraftSchema,
@@ -16,6 +18,8 @@ import {
   contentRejectSchema,
   contentRevisionSchema,
   contentSaveSchema,
+  visualCompleteSchema,
+  visualUploadSchema,
 } from "@brainarena/shared-validation";
 import { authorizeAdmin } from "../admin-access/permissions.js";
 import { recordAudit } from "../audit/record.js";
@@ -32,6 +36,9 @@ import type {
   PageRequest,
   PageResult,
 } from "../repositories.js";
+import { inspectImage } from "../media/image-bytes.js";
+import type { MediaStore } from "../media/media-store.js";
+import { uploadObjectKey } from "../media/media-keys.js";
 import { serviceError, type ServiceResult } from "../result.js";
 
 export interface ContentActor {
@@ -45,6 +52,7 @@ export interface ContentStudioServiceDeps {
   readonly audit: AuditRepository;
   readonly clock: Clock;
   readonly ids: IdSource;
+  readonly media?: MediaStore;
 }
 
 export interface ContentViewer {
@@ -148,6 +156,13 @@ export function createContentStudioService(deps: ContentStudioServiceDeps) {
     ): Promise<ServiceResult<ContentRecord>> {
       return publishContent(deps, actor, id, untrusted);
     },
+    receiveAsset(
+      actor: ContentActor,
+      id: string,
+      untrusted: unknown,
+    ): Promise<ServiceResult<unknown>> {
+      return receiveAsset(deps, actor, id, untrusted);
+    },
   };
 }
 
@@ -220,6 +235,9 @@ async function createDraft(
   const parsed = contentDraftSchema.safeParse(untrusted);
   if (!parsed.success) {
     return serviceError("validation_error", validationMessage(parsed.error));
+  }
+  if (parsed.data.asset !== undefined) {
+    return serviceError("validation_error", "Upload the scene after the draft is saved.");
   }
   const hash = requestHash("content_create", {
     actorId: actor.subject,
@@ -319,6 +337,10 @@ async function saveDraft(
     },
     parsed.data,
   );
+  const ownedAsset = ownedUpload(id, version);
+  if (!ownedAsset.ok) {
+    return ownedAsset;
+  }
   return writeUpdate(deps, actor, current, version, "content_draft_saved", now.data);
 }
 
@@ -343,6 +365,9 @@ async function submitDraft(
   const current = await deps.content.findLatest(id);
   if (current === null) {
     return serviceError("not_found", "The content is unknown.");
+  }
+  if (current.version.mechanic === "visual" && current.version.asset === undefined) {
+    return serviceError("validation_error", "Upload a scene image.");
   }
   const editable = editableDraft(actor, current, parsed.data.revision);
   if (!editable.ok) {
@@ -507,6 +532,10 @@ async function openNextVersion(
     },
     parsed.data,
   );
+  const ownedAsset = ownedUpload(id, version);
+  if (!ownedAsset.ok) {
+    return ownedAsset;
+  }
   const audit = auditFor(deps, "content_version_opened", actor.subject, now.data);
   if (!audit.ok) {
     return audit;
@@ -579,17 +608,25 @@ async function publishContent(
   if (current.version.status !== "approved") {
     return serviceError("invalid_transition", "Only an approved version can be published.");
   }
+  if (current.version.mechanic === "visual" && current.version.asset === undefined) {
+    return serviceError("validation_error", "Upload a scene image.");
+  }
   const now = serverNow(deps);
   if (!now.ok) {
     return now;
   }
+  const rendered = await publishVisualAsset(deps, id, current.version);
+  if (!rendered.ok) {
+    return rendered;
+  }
   const version: ContentVersion = {
     ...current.version,
+    ...(rendered.data.asset === undefined ? {} : { asset: rendered.data.asset }),
     status: "published",
     publishedAt: now.data,
     updatedAt: now.data,
   };
-  const challenge = publishedChallenge(version);
+  const challenge = publishedChallenge(version, rendered.data.urls);
   const audit = auditFor(deps, "content_published", actor.subject, now.data);
   if (!audit.ok) {
     return audit;
@@ -867,7 +904,9 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
 }
 
 interface PlayableDraft {
-  readonly mechanic?: "choice" | "sequence" | "staged";
+  readonly mechanic?: "choice" | "sequence" | "staged" | "visual";
+  readonly category?: ContentVersion["category"];
+  readonly asset?: ContentVersion["asset"];
   readonly zone: ContentVersion["zone"];
   readonly title: string;
   readonly prompt?: string;
@@ -905,6 +944,20 @@ function playableHash(draft: PlayableDraft): PlayableDraft {
       explanation: draft.explanation,
     };
   }
+  if (draft.mechanic === "visual") {
+    return {
+      zone: draft.zone,
+      title: draft.title,
+      mechanic: "visual",
+      category: draft.category,
+      prompt: draft.prompt,
+      options: draft.options,
+      asset: draft.asset,
+      explanation: draft.explanation,
+      hints: draft.hints ?? [],
+      answerId: draft.answerId,
+    };
+  }
   return {
     zone: draft.zone,
     title: draft.title,
@@ -924,6 +977,8 @@ function playableHash(draft: PlayableDraft): PlayableDraft {
 function stripPlayable(version: ContentVersion): ContentVersion {
   const {
     mechanic: _mechanic,
+    category: _category,
+    asset: _asset,
     prompt: _prompt,
     instructions: _instructions,
     options: _options,
@@ -935,6 +990,93 @@ function stripPlayable(version: ContentVersion): ContentVersion {
     ...rest
   } = version;
   return rest;
+}
+
+function ownedUpload(contentId: string, version: ContentVersion): ServiceResult<true> {
+  if (version.mechanic !== "visual" || version.asset === undefined) {
+    return { ok: true, data: true };
+  }
+  const key = uploadObjectKey(contentId, version.asset.id);
+  if (key === null || version.asset.uploadKey !== key) {
+    return serviceError("validation_error", "The uploaded image does not belong to this draft.");
+  }
+  return { ok: true, data: true };
+}
+
+async function publishVisualAsset(
+  deps: ContentStudioServiceDeps,
+  contentId: string,
+  version: ContentVersion,
+): Promise<
+  ServiceResult<{
+    readonly asset?: ContentVersion["asset"];
+    readonly urls?: { readonly phoneUrl: string; readonly desktopUrl: string };
+  }>
+> {
+  if (version.mechanic !== "visual") {
+    return { ok: true, data: {} };
+  }
+  const asset = version.asset;
+  if (asset === undefined) {
+    return serviceError("validation_error", "Upload a scene image.");
+  }
+  if (deps.media === undefined) {
+    return serviceError("policy_unconfigured", "Image publishing is not configured.");
+  }
+  const owned = ownedUpload(contentId, version);
+  if (!owned.ok) {
+    return owned;
+  }
+  const source = await deps.media.readUpload({ contentId, assetId: asset.id });
+  if (!source.ok) {
+    return source;
+  }
+  const inspected = inspectImage(source.data.bytes, asset.sourceContentType);
+  if (!inspected.ok) {
+    return serviceError("validation_error", inspected.message);
+  }
+  if (inspected.image.width !== asset.width || inspected.image.height !== asset.height) {
+    return serviceError("validation_error", "The stored image dimensions do not match the file.");
+  }
+  const published = await deps.media.publishVariants({
+    contentId,
+    version: version.version,
+    asset,
+    source: source.data.bytes,
+  });
+  if (!published.ok) {
+    return published;
+  }
+  return {
+    ok: true,
+    data: {
+      asset: {
+        ...asset,
+        phoneKey: published.data.phoneKey,
+        desktopKey: published.data.desktopKey,
+      },
+      urls: { phoneUrl: published.data.phoneUrl, desktopUrl: published.data.desktopUrl },
+    },
+  };
+}
+
+async function receiveAsset(
+  deps: ContentStudioServiceDeps,
+  actor: ContentActor,
+  id: string,
+  untrusted: unknown,
+): Promise<ServiceResult<unknown>> {
+  const denied = requireDraft(actor);
+  if (denied !== null) {
+    return denied;
+  }
+  if (deps.media === undefined) {
+    return serviceError("policy_unconfigured", "Image publishing is not configured.");
+  }
+  if (visualUploadSchema.safeParse(untrusted).success) {
+    return prepareVisualUpload(deps, actor, id, untrusted);
+  }
+  return completeVisualUpload(deps, actor, id, untrusted);
 }
 
 function playableVersion(version: ContentVersion, draft: PlayableDraft): ContentVersion {
@@ -979,6 +1121,30 @@ function playableVersion(version: ContentVersion, draft: PlayableDraft): Content
     };
   }
   if (
+    draft.mechanic === "visual" &&
+    draft.prompt !== undefined &&
+    draft.options !== undefined &&
+    draft.explanation !== undefined &&
+    draft.category !== undefined &&
+    draft.answerId !== undefined
+  ) {
+    return {
+      ...version,
+      mechanic: "visual",
+      category: draft.category,
+      answerId: draft.answerId,
+      prompt: draft.prompt,
+      options: draft.options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        ...(option.region === undefined ? {} : { region: option.region }),
+      })),
+      explanation: draft.explanation,
+      ...(draft.asset === undefined ? {} : { asset: draft.asset }),
+      ...(draft.hints !== undefined && draft.hints.length > 0 ? { hints: draft.hints } : {}),
+    };
+  }
+  if (
     draft.mechanic !== "choice" ||
     draft.prompt === undefined ||
     draft.options === undefined ||
@@ -990,13 +1156,16 @@ function playableVersion(version: ContentVersion, draft: PlayableDraft): Content
     ...version,
     mechanic: "choice",
     prompt: draft.prompt,
-    options: draft.options,
+    options: draft.options.map((option) => ({ id: option.id, label: option.label })),
     explanation: draft.explanation,
     ...(draft.hints !== undefined && draft.hints.length > 0 ? { hints: draft.hints } : {}),
   };
 }
 
-function publishedChallenge(version: ContentVersion): PublishedChallenge {
+function publishedChallenge(
+  version: ContentVersion,
+  urls?: { readonly phoneUrl: string; readonly desktopUrl: string },
+): PublishedChallenge {
   const challenge: PublishedChallenge = {
     id: version.id,
     zone: version.zone,
@@ -1056,7 +1225,135 @@ function publishedChallenge(version: ContentVersion): PublishedChallenge {
       },
     };
   }
+  if (
+    version.mechanic === "visual" &&
+    version.prompt !== undefined &&
+    version.options !== undefined &&
+    version.category !== undefined &&
+    version.asset !== undefined &&
+    urls !== undefined
+  ) {
+    return {
+      ...challenge,
+      visual: {
+        mechanic: "visual",
+        category: version.category,
+        prompt: version.prompt,
+        alt: version.asset.alt,
+        width: version.asset.width,
+        height: version.asset.height,
+        phoneUrl: urls.phoneUrl,
+        desktopUrl: urls.desktopUrl,
+        options: version.options.map((option) => ({
+          id: option.id,
+          label: option.label,
+          ...(option.region === undefined ? {} : { region: option.region }),
+        })),
+        hintCount: version.hints?.length ?? 0,
+      },
+    };
+  }
   return challenge;
+}
+
+async function prepareVisualUpload(
+  deps: ContentStudioServiceDeps,
+  actor: ContentActor,
+  id: string,
+  untrusted: unknown,
+): Promise<ServiceResult<unknown>> {
+  const parsed = visualUploadSchema.safeParse(untrusted);
+  if (!parsed.success || deps.media === undefined) {
+    return serviceError("validation_error", "The image upload is not valid.");
+  }
+  const current = await deps.content.findLatest(id);
+  if (current === null) {
+    return serviceError("not_found", "The content is unknown.");
+  }
+  if (current.version.mechanic !== "visual" || current.version.status !== "draft") {
+    return serviceError("invalid_transition", "Only a visual draft can receive an image.");
+  }
+  if (actor.role === "content_manager" && current.version.authorId !== actor.subject) {
+    return serviceError("forbidden", "A content manager can edit only their own drafts.");
+  }
+  return deps.media.prepareUpload({
+    contentId: id,
+    contentType: parsed.data.contentType,
+    sizeBytes: parsed.data.sizeBytes,
+  });
+}
+
+async function completeVisualUpload(
+  deps: ContentStudioServiceDeps,
+  actor: ContentActor,
+  id: string,
+  untrusted: unknown,
+): Promise<ServiceResult<ContentRecord>> {
+  const parsed = visualCompleteSchema.safeParse(untrusted);
+  if (!parsed.success || deps.media === undefined) {
+    return serviceError("validation_error", "The image upload is not valid.");
+  }
+  const current = await deps.content.findLatest(id);
+  if (current === null) {
+    return serviceError("not_found", "The content is unknown.");
+  }
+  const editable = editableDraft(actor, current, parsed.data.revision);
+  if (!editable.ok) {
+    return editable;
+  }
+  if (current.version.mechanic !== "visual") {
+    return serviceError("invalid_transition", "Only a visual draft can receive an image.");
+  }
+  const correct = current.version.options?.find((option) => option.id === current.version.answerId);
+  if (
+    correct !== undefined &&
+    parsed.data.alt.toLocaleLowerCase().includes(correct.label.trim().toLocaleLowerCase())
+  ) {
+    return serviceError("validation_error", "Alt text cannot reveal the answer.");
+  }
+  const source = await deps.media.readUpload({ contentId: id, assetId: parsed.data.assetId });
+  if (!source.ok) {
+    return source;
+  }
+  const declared = sourceContentType(source.data.contentType);
+  if (declared === null) {
+    return serviceError("validation_error", "The file is not the declared image type.");
+  }
+  const inspected = inspectImage(source.data.bytes, declared);
+  if (!inspected.ok) {
+    return serviceError("validation_error", inspected.message);
+  }
+  if (
+    inspected.image.width < VISUAL_MIN_WIDTH ||
+    inspected.image.height < VISUAL_MIN_HEIGHT ||
+    inspected.image.width <= inspected.image.height
+  ) {
+    return serviceError(
+      "validation_error",
+      "The scene image must be a landscape of at least 960 by 540.",
+    );
+  }
+  const uploadKey = uploadObjectKey(id, parsed.data.assetId);
+  if (uploadKey === null) {
+    return serviceError("validation_error", "The upload path is not valid.");
+  }
+  const now = serverNow(deps);
+  if (!now.ok) {
+    return now;
+  }
+  const version: ContentVersion = {
+    ...current.version,
+    updatedAt: now.data,
+    asset: {
+      id: parsed.data.assetId,
+      alt: parsed.data.alt,
+      sourceContentType: inspected.image.contentType,
+      width: inspected.image.width,
+      height: inspected.image.height,
+      uploadKey,
+    },
+  };
+  return writeUpdate(deps, actor, current, version, "content_draft_saved", now.data);
 }
 
 function publicSequenceItems<T extends { readonly id: string }>(
@@ -1072,6 +1369,14 @@ function publicSequenceItems<T extends { readonly id: string }>(
     return first === undefined ? ranked : [...rest, first];
   }
   return ranked;
+}
+
+function sourceContentType(value: string): VisualSourceType | null {
+  const declared = value.split(";", 1)[0]?.trim().toLowerCase();
+  if (declared === "image/jpeg" || declared === "image/png" || declared === "image/webp") {
+    return declared;
+  }
+  return null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -46,12 +46,15 @@ const compileOutputs = [
 
 const directDependencies = {
   "@aws-sdk/client-dynamodb": "3.1189.0",
+  "@aws-sdk/client-s3": "3.1189.0",
   "@aws-sdk/client-sqs": "3.1189.0",
   "@aws-sdk/lib-dynamodb": "3.1189.0",
+  "@aws-sdk/s3-request-presigner": "3.1189.0",
   "@brainarena/game-engine": "0.0.0",
   "@brainarena/shared-types": "0.0.0",
   "@brainarena/shared-validation": "0.0.0",
   nodemailer: "6.10.1",
+  sharp: "0.35.6",
 };
 
 const lock = acquirePackageLock(path.join(repoRoot, "infrastructure", ".package-api.lock"));
@@ -104,7 +107,10 @@ function packageEntry() {
   const required = [
     selected.handler,
     "node_modules/@aws-sdk/client-dynamodb/package.json",
+    "node_modules/@aws-sdk/client-s3/package.json",
+    "node_modules/@aws-sdk/s3-request-presigner/package.json",
     "node_modules/@aws-sdk/client-sqs/package.json",
+    "node_modules/sharp/package.json",
     "node_modules/@aws-sdk/lib-dynamodb/package.json",
     "node_modules/nodemailer/package.json",
     "node_modules/zod/package.json",

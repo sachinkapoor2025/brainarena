@@ -123,9 +123,48 @@ export interface ContentReview {
   readonly at: string;
 }
 
+export const visualCategories = [
+  "scene-investigation",
+  "odd-one-out",
+  "hidden-object",
+  "visual-pattern",
+] as const;
+
+export type VisualCategory = (typeof visualCategories)[number];
+
+export const visualSourceTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export type VisualSourceType = (typeof visualSourceTypes)[number];
+
+export const VISUAL_MIN_WIDTH = 960;
+export const VISUAL_MIN_HEIGHT = 540;
+export const VISUAL_MAX_EDGE = 4096;
+export const VISUAL_MAX_BYTES = 4 * 1024 * 1024;
+export const VISUAL_PHONE_WIDTH = 800;
+export const VISUAL_DESKTOP_WIDTH = 1600;
+
+export interface VisualRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ChoiceOption {
   readonly id: string;
   readonly label: string;
+  readonly region?: VisualRegion;
+}
+
+export interface VisualAsset {
+  readonly id: string;
+  readonly alt: string;
+  readonly sourceContentType: VisualSourceType;
+  readonly width: number;
+  readonly height: number;
+  readonly uploadKey: string;
+  readonly phoneKey?: string;
+  readonly desktopKey?: string;
 }
 
 export interface SequenceItem {
@@ -147,7 +186,9 @@ export interface ContentVersion {
   readonly zone: ZoneSlug;
   readonly title: string;
   readonly answerId: string;
-  readonly mechanic?: "choice" | "sequence" | "staged";
+  readonly mechanic?: "choice" | "sequence" | "staged" | "visual";
+  readonly category?: VisualCategory;
+  readonly asset?: VisualAsset;
   readonly prompt?: string;
   readonly instructions?: string;
   readonly options?: readonly ChoiceOption[];
@@ -308,6 +349,19 @@ export interface PublishedStaged {
   readonly hintCount: number;
 }
 
+export interface PublishedVisual {
+  readonly mechanic: "visual";
+  readonly category: VisualCategory;
+  readonly prompt: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+  readonly phoneUrl: string;
+  readonly desktopUrl: string;
+  readonly options: readonly ChoiceOption[];
+  readonly hintCount: number;
+}
+
 export interface PublishedChallenge {
   readonly id: string;
   readonly zone: ZoneSlug;
@@ -317,6 +371,7 @@ export interface PublishedChallenge {
   readonly choice?: PublishedChoice;
   readonly sequence?: PublishedSequence;
   readonly staged?: PublishedStaged;
+  readonly visual?: PublishedVisual;
 }
 
 export type SessionOwner =

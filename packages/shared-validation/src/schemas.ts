@@ -13,6 +13,12 @@ import {
   apiErrorCodes,
   attachmentContentTypes,
   contentStatuses,
+  VISUAL_MAX_BYTES,
+  VISUAL_MAX_EDGE,
+  VISUAL_MIN_HEIGHT,
+  VISUAL_MIN_WIDTH,
+  visualCategories,
+  visualSourceTypes,
   pushCategories,
   pushPlatforms,
   leaderboardPeriods,
@@ -130,7 +136,16 @@ const contentRevision = z.number().int().positive();
 
 function refinePlayableContent(
   value: {
-    readonly mechanic?: "choice" | "sequence" | "staged";
+    readonly mechanic?: "choice" | "sequence" | "staged" | "visual";
+    readonly category?: string;
+    readonly asset?: {
+      readonly id: string;
+      readonly alt: string;
+      readonly sourceContentType: string;
+      readonly width: number;
+      readonly height: number;
+      readonly uploadKey: string;
+    };
     readonly prompt?: string;
     readonly instructions?: string;
     readonly options?: readonly { readonly id: string; readonly label: string }[];
@@ -157,6 +172,8 @@ function refinePlayableContent(
     value.order !== undefined ||
     value.stages !== undefined ||
     value.explanation !== undefined ||
+    value.category !== undefined ||
+    value.asset !== undefined ||
     (value.hints !== undefined && value.hints.length > 0);
   if (value.mechanic === undefined) {
     if (value.answerId === undefined) {
@@ -179,14 +196,24 @@ function refinePlayableContent(
     refineSequence(value, ctx);
     return;
   }
-  refineStaged(value, ctx);
+  if (value.mechanic === "staged") {
+    refineStaged(value, ctx);
+    return;
+  }
+  refineVisual(value, ctx);
 }
 
 function refineChoice(
   value: {
+    readonly category?: string;
+    readonly asset?: unknown;
     readonly prompt?: string;
     readonly instructions?: string;
-    readonly options?: readonly { readonly id: string; readonly label: string }[];
+    readonly options?: readonly {
+      readonly id: string;
+      readonly label: string;
+      readonly region?: unknown;
+    }[];
     readonly items?: readonly { readonly id: string; readonly label: string }[];
     readonly order?: readonly string[];
     readonly stages?: readonly unknown[];
@@ -200,7 +227,10 @@ function refineChoice(
     value.items !== undefined ||
     value.order !== undefined ||
     value.instructions !== undefined ||
-    value.stages !== undefined
+    value.stages !== undefined ||
+    value.category !== undefined ||
+    value.asset !== undefined ||
+    value.options?.some((option) => option.region !== undefined) === true
   ) {
     ctx.addIssue({
       code: "custom",
@@ -252,6 +282,8 @@ function refineChoice(
 
 function refineSequence(
   value: {
+    readonly category?: string;
+    readonly asset?: unknown;
     readonly prompt?: string;
     readonly options?: readonly { readonly id: string; readonly label: string }[];
     readonly items?: readonly { readonly id: string; readonly label: string }[];
@@ -263,7 +295,13 @@ function refineSequence(
   },
   ctx: z.RefinementCtx,
 ): void {
-  if (value.options !== undefined || value.answerId !== undefined || value.stages !== undefined) {
+  if (
+    value.options !== undefined ||
+    value.answerId !== undefined ||
+    value.stages !== undefined ||
+    value.category !== undefined ||
+    value.asset !== undefined
+  ) {
     ctx.addIssue({
       code: "custom",
       path: ["mechanic"],
@@ -314,10 +352,16 @@ function refineStaged(
     readonly order?: readonly string[];
     readonly stages?: readonly {
       readonly id: string;
-      readonly options: readonly { readonly id: string; readonly label: string }[];
+      readonly options: readonly {
+        readonly id: string;
+        readonly label: string;
+        readonly region?: unknown;
+      }[];
       readonly answerId: string;
       readonly hint?: string;
     }[];
+    readonly category?: string;
+    readonly asset?: unknown;
     readonly answerId?: string;
     readonly explanation?: string;
     readonly hints?: readonly string[];
@@ -330,7 +374,11 @@ function refineStaged(
     value.order !== undefined ||
     value.instructions !== undefined ||
     value.answerId !== undefined ||
-    value.hints !== undefined
+    value.hints !== undefined ||
+    value.category !== undefined ||
+    value.asset !== undefined ||
+    value.stages?.some((stage) => stage.options.some((option) => option.region !== undefined)) ===
+      true
   ) {
     ctx.addIssue({
       code: "custom",
@@ -399,10 +447,141 @@ function sameMembers(ids: readonly string[], order: readonly string[]): boolean 
   return order.every((id) => ids.includes(id));
 }
 
+function refineVisual(
+  value: {
+    readonly category?: string;
+    readonly asset?: {
+      readonly alt: string;
+      readonly width: number;
+      readonly height: number;
+    };
+    readonly prompt?: string;
+    readonly instructions?: string;
+    readonly options?: readonly {
+      readonly id: string;
+      readonly label: string;
+      readonly region?: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+      };
+    }[];
+    readonly items?: readonly unknown[];
+    readonly order?: readonly string[];
+    readonly stages?: readonly unknown[];
+    readonly answerId?: string;
+    readonly explanation?: string;
+    readonly hints?: readonly string[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
+    value.stages !== undefined
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mechanic"],
+      message: "A visual puzzle uses one scene and one answer.",
+    });
+  }
+  if (value.category === undefined) {
+    ctx.addIssue({ code: "custom", path: ["category"], message: "Choose a visual category." });
+  }
+  if (value.prompt === undefined) {
+    ctx.addIssue({ code: "custom", path: ["prompt"], message: "Enter a question." });
+  }
+  if (value.answerId === undefined) {
+    ctx.addIssue({ code: "custom", path: ["answerId"], message: "Choose a correct option." });
+  }
+  if (value.explanation === undefined) {
+    ctx.addIssue({ code: "custom", path: ["explanation"], message: "Enter an explanation." });
+  }
+  if (value.options === undefined || value.options.length < 2) {
+    ctx.addIssue({ code: "custom", path: ["options"], message: "Enter at least two options." });
+  }
+  const options = value.options ?? [];
+  const ids = options.map((option) => option.id);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: "custom", path: ["options"], message: "Option ids must be unique." });
+  }
+  if (value.answerId !== undefined && options.length >= 2 && !ids.includes(value.answerId)) {
+    ctx.addIssue({ code: "custom", path: ["answerId"], message: "Choose a correct option." });
+  }
+  const correct = options.find((option) => option.id === value.answerId);
+  if (
+    correct !== undefined &&
+    value.hints?.some((hint) => hint.toLocaleLowerCase() === correct.label.toLocaleLowerCase()) ===
+      true
+  ) {
+    ctx.addIssue({ code: "custom", path: ["hints"], message: "A hint cannot reveal the answer." });
+  }
+  if (
+    value.asset !== undefined &&
+    correct !== undefined &&
+    revealsAnswer(value.asset.alt, correct.label)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["asset", "alt"],
+      message: "Alt text cannot reveal the answer.",
+    });
+  }
+  if (value.asset !== undefined && value.asset.width <= value.asset.height) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["asset", "width"],
+      message: "The scene image must be landscape.",
+    });
+  }
+  options.forEach((option, index) => {
+    const region = option.region;
+    if (region === undefined) {
+      return;
+    }
+    if (region.x + region.width > 100 || region.y + region.height > 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["options", index, "region"],
+        message: "A region must stay inside the image.",
+      });
+    }
+  });
+}
+
+function revealsAnswer(text: string, label: string): boolean {
+  const normalized = label.trim().toLocaleLowerCase();
+  return normalized.length > 0 && text.toLocaleLowerCase().includes(normalized);
+}
+
+const regionSchema = z
+  .object({
+    x: z.number().min(0).max(100),
+    y: z.number().min(0).max(100),
+    width: z.number().positive().max(100),
+    height: z.number().positive().max(100),
+  })
+  .strict();
+
 const choiceOptionSchema = z
   .object({
     id: identifier,
-    label: z.string().trim().min(1).max(80),
+    label: z.string().trim().min(1).max(120),
+    region: regionSchema.optional(),
+  })
+  .strict();
+
+const visualAssetSchema = z
+  .object({
+    id: identifier,
+    alt: z.string().trim().min(1).max(300),
+    sourceContentType: z.enum(visualSourceTypes),
+    width: z.number().int().min(VISUAL_MIN_WIDTH).max(VISUAL_MAX_EDGE),
+    height: z.number().int().min(VISUAL_MIN_HEIGHT).max(VISUAL_MAX_EDGE),
+    uploadKey: z.string().regex(/^uploads\/[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9_-]{1,80}\/source$/),
   })
   .strict();
 
@@ -417,9 +596,13 @@ const contentStageSchema = z
   .strict();
 
 const playableContent = {
-  mechanic: z.union([z.literal("choice"), z.literal("sequence"), z.literal("staged")]).optional(),
+  mechanic: z
+    .union([z.literal("choice"), z.literal("sequence"), z.literal("staged"), z.literal("visual")])
+    .optional(),
   zone: z.enum(zoneSlugs),
   title: contentTitle,
+  category: z.enum(visualCategories).optional(),
+  asset: visualAssetSchema.optional(),
   prompt: z.string().trim().min(1).max(500).optional(),
   instructions: z.string().trim().min(1).max(500).optional(),
   options: z.array(choiceOptionSchema).max(8).optional(),
@@ -459,6 +642,21 @@ export const contentRejectSchema = z
   .object({
     revision: contentRevision,
     reason: explanation,
+  })
+  .strict();
+
+export const visualUploadSchema = z
+  .object({
+    contentType: z.enum(visualSourceTypes),
+    sizeBytes: z.number().int().positive().max(VISUAL_MAX_BYTES),
+  })
+  .strict();
+
+export const visualCompleteSchema = z
+  .object({
+    assetId: identifier,
+    alt: z.string().trim().min(1).max(300),
+    revision: contentRevision,
   })
   .strict();
 

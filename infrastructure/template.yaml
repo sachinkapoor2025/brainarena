@@ -334,6 +334,22 @@ Resources:
                 Resource:
                   - !GetAtt EmailQueue.Arn
                   - !GetAtt PushQueue.Arn
+        - PolicyName: api-media
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource:
+                  - !Sub "${MediaBucket.Arn}/uploads/*"
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource:
+                  - !Sub "${MediaBucket.Arn}/published/*"
 
   EmailDeadLetterQueue:
     Type: AWS::SQS::Queue
@@ -396,8 +412,8 @@ Resources:
       Runtime: nodejs22.x
       Architectures:
         - x86_64
-      Timeout: 10
-      MemorySize: 256
+      Timeout: 30
+      MemorySize: 1024
       Role: !GetAtt ApiFunctionRole.Arn
       Environment:
         Variables:
@@ -409,6 +425,8 @@ Resources:
           BRAINARENA_COGNITO_APP_CLIENT_ID: !Ref PlayerUserPoolClient
           BRAINARENA_EMAIL_QUEUE_URL: !Ref EmailQueue
           BRAINARENA_PUSH_QUEUE_URL: !Ref PushQueue
+          BRAINARENA_MEDIA_BUCKET: !Ref MediaBucket
+          BRAINARENA_MEDIA_CDN_URL: !Sub "https://${MediaDistribution.DomainName}"
       Events:
         Root:
           Type: HttpApi
@@ -579,6 +597,116 @@ Resources:
     Properties:
       LogGroupName: !Sub "/aws/lambda/brainarena-${Stage}-push-worker"
       RetentionInDays: !If [Production, 90, 14]
+
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: !If [Production, Retain, Delete]
+    UpdateReplacePolicy: !If [Production, Retain, Delete]
+    Properties:
+      BucketName: !Sub "brainarena-${Stage}-media-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods:
+              - PUT
+              - HEAD
+            AllowedOrigins:
+              - https://dev.d3484357ufz8ii.amplifyapp.com
+              - http://localhost:3000
+            AllowedHeaders:
+              - content-type
+              - content-length
+            MaxAge: 300
+  MediaOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "brainarena-${Stage}-media"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  MediaPathFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "brainarena-${Stage}-media-path"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Published image paths only
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var uri = event.request.uri;
+          if (uri.indexOf("/published/") !== 0) {
+            return { statusCode: 403, statusDescription: "Forbidden" };
+          }
+          return event.request;
+        }
+  MediaDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        HttpVersion: http2
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: media
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt MediaOriginAccess.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: media
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: 60669652-455b-4ae9-85a4-c4c02393f86c
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt MediaPathFunction.FunctionARN
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal:
+              AWS: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${MediaBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          - Sid: AllowCloudFrontPublishedReads
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${MediaBucket.Arn}/published/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${MediaDistribution}"
 
   PushWorkerFunction:
     Type: AWS::Serverless::Function
@@ -1027,3 +1155,7 @@ Outputs:
     Value: !GetAtt PushWorkerFunction.Arn
   OperationsDashboardName:
     Value: !Ref OperationsDashboard
+  MediaBucketName:
+    Value: !Ref MediaBucket
+  MediaCdnUrl:
+    Value: !Sub "https://${MediaDistribution.DomainName}"

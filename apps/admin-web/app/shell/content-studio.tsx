@@ -33,6 +33,16 @@ interface Review {
 interface ChoiceOption {
   id: string;
   label: string;
+  region?: { x: number; y: number; width: number; height: number };
+}
+
+interface VisualAssetFields {
+  id: string;
+  alt: string;
+  sourceContentType: "image/jpeg" | "image/png" | "image/webp";
+  width: number;
+  height: number;
+  uploadKey: string;
 }
 
 interface DraftStage {
@@ -49,7 +59,9 @@ interface Version {
   zone: Zone;
   title: string;
   answerId?: string;
-  mechanic?: "choice" | "sequence" | "staged";
+  mechanic?: "choice" | "sequence" | "staged" | "visual";
+  category?: "scene-investigation" | "odd-one-out" | "hidden-object" | "visual-pattern";
+  asset?: VisualAssetFields;
   prompt?: string;
   instructions?: string;
   options?: ChoiceOption[];
@@ -69,7 +81,9 @@ interface DraftFields {
   zone: Zone;
   title: string;
   answerId?: string;
-  mechanic?: "choice" | "sequence" | "staged";
+  mechanic?: "choice" | "sequence" | "staged" | "visual";
+  category?: "scene-investigation" | "odd-one-out" | "hidden-object" | "visual-pattern";
+  asset?: VisualAssetFields;
   prompt?: string;
   instructions?: string;
   options?: ChoiceOption[];
@@ -416,6 +430,16 @@ function ContentDetail({
           ) : (
             <p>Private order: {version.order.join(", ")}</p>
           )
+        ) : version.mechanic === "visual" ? (
+          <>
+            <p>Category: {version.category}</p>
+            <p>Alt text: {version.asset?.alt ?? "No scene image is stored yet."}</p>
+            {version.answerId === undefined ? (
+              <p>This role cannot read the stored answer.</p>
+            ) : (
+              <p>Private answer: {version.answerId}</p>
+            )}
+          </>
         ) : version.mechanic === "staged" ? (
           version.stages?.map((stage) => (
             <p key={stage.id}>
@@ -445,6 +469,14 @@ function ContentDetail({
             </p>
           ) : null}
         </section>
+      ) : null}
+      {version.status === "draft" && canDraft && version.mechanic === "visual" ? (
+        <SceneUpload
+          contentId={version.id}
+          revision={record.revision}
+          onDone={onDone}
+          onFailure={onFailure}
+        />
       ) : null}
       {version.status === "draft" && canDraft ? (
         <DraftForm
@@ -588,6 +620,17 @@ function draftInitial(version: Version): DraftFields {
           explanation: version.explanation,
         }
       : {}),
+    ...(version.mechanic === "visual"
+      ? {
+          mechanic: "visual" as const,
+          category: version.category,
+          prompt: version.prompt,
+          options: version.options,
+          asset: version.asset,
+          explanation: version.explanation,
+          hints: version.hints,
+        }
+      : {}),
   };
 }
 
@@ -603,13 +646,17 @@ function DraftForm({
   onSubmit: (fields: DraftFields) => Promise<void>;
 }) {
   const [zone, setZone] = useState<Zone>(initial?.zone ?? "mystery");
-  const [mechanic, setMechanic] = useState<"token" | "choice" | "sequence" | "staged">(
+  const [mechanic, setMechanic] = useState<"token" | "choice" | "sequence" | "staged" | "visual">(
     initial?.mechanic === "choice" ||
       initial?.mechanic === "sequence" ||
-      initial?.mechanic === "staged"
+      initial?.mechanic === "staged" ||
+      initial?.mechanic === "visual"
       ? initial.mechanic
       : "token",
   );
+  const [category, setCategory] = useState<
+    "scene-investigation" | "odd-one-out" | "hidden-object" | "visual-pattern"
+  >(initial?.category ?? "odd-one-out");
   const [draftTitle, setDraftTitle] = useState(initial?.title ?? "");
   const [answerId, setAnswerId] = useState(initial?.answerId ?? "");
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");
@@ -643,6 +690,20 @@ function DraftForm({
         }))
       : [blankStage(), blankStage(), blankStage()],
   );
+  function updateVisualRegion(index: number, key: "x" | "y" | "width" | "height", raw: string) {
+    setOptions(
+      options.map((option, optionIndex) => {
+        if (optionIndex !== index) {
+          return option;
+        }
+        const current = option.region ?? { x: 0, y: 0, width: 0, height: 0 };
+        const next = raw.trim().length === 0 ? undefined : Number(raw);
+        const region = { ...current, [key]: next ?? 0 };
+        const empty = raw.trim().length === 0 && option.region === undefined;
+        return empty ? option : { ...option, region };
+      }),
+    );
+  }
   return (
     <form
       className="studio-form"
@@ -651,6 +712,27 @@ function DraftForm({
         const hints = [hintOne.trim(), hintTwo.trim()].filter((hint) => hint.length > 0);
         if (mechanic === "token") {
           void onSubmit({ zone, title: draftTitle, answerId });
+          return;
+        }
+        if (mechanic === "visual") {
+          void onSubmit({
+            mechanic: "visual",
+            zone,
+            title: draftTitle,
+            category,
+            answerId,
+            prompt,
+            options: options.map((option) => ({
+              id: option.id,
+              label: option.label,
+              ...(option.region !== undefined && option.region.width > 0 && option.region.height > 0
+                ? { region: option.region }
+                : {}),
+            })),
+            ...(initial?.asset === undefined ? {} : { asset: initial.asset }),
+            explanation,
+            ...(hints.length > 0 ? { hints } : {}),
+          });
           return;
         }
         if (mechanic === "staged") {
@@ -706,7 +788,9 @@ function DraftForm({
           onChange={(event) => {
             const value = event.target.value;
             setMechanic(
-              value === "choice" || value === "sequence" || value === "staged" ? value : "token",
+              value === "choice" || value === "sequence" || value === "staged" || value === "visual"
+                ? value
+                : "token",
             );
           }}
         >
@@ -714,6 +798,7 @@ function DraftForm({
           <option value="choice">Multiple choice</option>
           <option value="sequence">Sequence ordering</option>
           <option value="staged">Staged challenge</option>
+          <option value="visual">Visual puzzle</option>
         </select>
       </label>
       <label>
@@ -734,7 +819,141 @@ function DraftForm({
           required
         />
       </label>
-      {mechanic === "staged" ? (
+      {mechanic === "visual" ? (
+        <>
+          <label>
+            Category
+            <select
+              value={category}
+              onChange={(event) =>
+                setCategory(
+                  event.target.value as
+                    "scene-investigation" | "odd-one-out" | "hidden-object" | "visual-pattern",
+                )
+              }
+            >
+              <option value="scene-investigation">Scene investigation</option>
+              <option value="odd-one-out">Odd one out</option>
+              <option value="hidden-object">Hidden object</option>
+              <option value="visual-pattern">Visual pattern</option>
+            </select>
+          </label>
+          <label>
+            Prompt
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} required />
+          </label>
+          <p>
+            {initial?.asset === undefined
+              ? "Save the draft, then upload the scene image. The upload stays private until publication."
+              : `Scene stored. Alt text: ${initial.asset.alt}`}
+          </p>
+          {options.map((option, index) => (
+            <fieldset key={index}>
+              <legend>Option {index + 1}</legend>
+              <label>
+                Option id
+                <input
+                  value={option.id}
+                  onChange={(event) =>
+                    setOptions(
+                      options.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, id: event.target.value } : item,
+                      ),
+                    )
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Label
+                <input
+                  value={option.label}
+                  onChange={(event) =>
+                    setOptions(
+                      options.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, label: event.target.value } : item,
+                      ),
+                    )
+                  }
+                  required
+                />
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="visual-answer"
+                  checked={answerId === option.id && option.id.length > 0}
+                  onChange={() => setAnswerId(option.id)}
+                />
+                Correct answer
+              </label>
+              <label>
+                Region x
+                <input
+                  value={option.region?.x ?? ""}
+                  onChange={(event) => updateVisualRegion(index, "x", event.target.value)}
+                />
+              </label>
+              <label>
+                Region y
+                <input
+                  value={option.region?.y ?? ""}
+                  onChange={(event) => updateVisualRegion(index, "y", event.target.value)}
+                />
+              </label>
+              <label>
+                Region width
+                <input
+                  value={option.region?.width ?? ""}
+                  onChange={(event) => updateVisualRegion(index, "width", event.target.value)}
+                />
+              </label>
+              <label>
+                Region height
+                <input
+                  value={option.region?.height ?? ""}
+                  onChange={(event) => updateVisualRegion(index, "height", event.target.value)}
+                />
+              </label>
+              {options.length > 2 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = options.filter((_, optionIndex) => optionIndex !== index);
+                    setOptions(next);
+                    if (answerId === option.id) {
+                      setAnswerId("");
+                    }
+                  }}
+                >
+                  Remove option
+                </button>
+              ) : null}
+            </fieldset>
+          ))}
+          {options.length < 8 ? (
+            <button type="button" onClick={() => setOptions([...options, { id: "", label: "" }])}>
+              Add option
+            </button>
+          ) : null}
+          <label>
+            Hint 1
+            <input value={hintOne} onChange={(event) => setHintOne(event.target.value)} />
+          </label>
+          <label>
+            Hint 2
+            <input value={hintTwo} onChange={(event) => setHintTwo(event.target.value)} />
+          </label>
+          <label>
+            Explanation
+            <textarea
+              value={explanation}
+              onChange={(event) => setExplanation(event.target.value)}
+              required
+            />
+          </label>
+        </>
+      ) : mechanic === "staged" ? (
         <>
           <label>
             Overall prompt
@@ -1218,6 +1437,98 @@ async function run(
     return;
   }
   onDone(message);
+}
+
+function SceneUpload({
+  contentId,
+  revision,
+  onDone,
+  onFailure,
+}: {
+  contentId: string;
+  revision: number;
+  onDone: (message: string) => void;
+  onFailure: (failure: Failure) => void;
+}) {
+  const [alt, setAlt] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="studio-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (file === null) {
+          onFailure({ code: "validation_error", message: "Choose a JPEG, PNG, or WebP scene." });
+          return;
+        }
+        const contentType = file.type;
+        if (
+          contentType !== "image/jpeg" &&
+          contentType !== "image/png" &&
+          contentType !== "image/webp"
+        ) {
+          onFailure({ code: "validation_error", message: "Choose a JPEG, PNG, or WebP scene." });
+          return;
+        }
+        setBusy(true);
+        void (async () => {
+          const prepared = await studio<{
+            assetId: string;
+            uploadUrl: string;
+            headers: Record<string, string>;
+          }>(`/${contentId}/assets`, {
+            method: "POST",
+            body: JSON.stringify({ contentType, sizeBytes: file.size }),
+          });
+          if (!prepared.ok) {
+            setBusy(false);
+            onFailure(prepared.error);
+            return;
+          }
+          const uploaded = await fetch(prepared.data.uploadUrl, {
+            method: "PUT",
+            headers: prepared.data.headers,
+            body: file,
+          });
+          if (!uploaded.ok) {
+            setBusy(false);
+            onFailure({ code: "validation_error", message: "The scene upload was rejected." });
+            return;
+          }
+          const completed = await studio<ContentRecord>(`/${contentId}/assets`, {
+            method: "POST",
+            body: JSON.stringify({ assetId: prepared.data.assetId, alt, revision }),
+          });
+          setBusy(false);
+          if (!completed.ok) {
+            onFailure(completed.error);
+            return;
+          }
+          onDone("Scene image stored. It stays private until publication.");
+        })();
+      }}
+    >
+      <h2>Scene image</h2>
+      <p>The file stays in a private upload until a super admin publishes this version.</p>
+      <label>
+        Alt text
+        <textarea value={alt} onChange={(event) => setAlt(event.target.value)} required />
+      </label>
+      <label>
+        Image file
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          required
+        />
+      </label>
+      <button type="submit" disabled={busy}>
+        Upload scene
+      </button>
+    </form>
+  );
 }
 
 async function studio<T>(

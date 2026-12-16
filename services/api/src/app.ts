@@ -68,6 +68,7 @@ import {
 } from "./modules/players/player-account-service.js";
 import type { AppRepositories } from "./modules/repositories.js";
 import { createContentStudioService } from "./modules/content/content-studio-service.js";
+import { createS3MediaStore } from "./modules/media/s3-media-store.js";
 import { createAchievementManagementService } from "./modules/achievements/achievement-management-service.js";
 import { createAuditReadService } from "./modules/audit/audit-read-service.js";
 import { createPlatformService } from "./modules/platform/platform-service.js";
@@ -169,12 +170,14 @@ export function createApplication(options?: {
     appeals: adapters.appeals,
     clock,
   });
+  const media = mediaFromEnvironment();
   const contentStudio = createContentStudioService({
     content: adapters.content,
     idempotency: adapters.idempotency,
     audit: adapters.audit,
     clock,
     ids,
+    ...(media === undefined ? {} : { media }),
   });
   const games = createGameManagementService({
     content: adapters.content,
@@ -448,6 +451,14 @@ async function route(
       : method === "POST"
         ? openAdminContentVersion(request, contentStudio, verifier, deviceSessions, contentId)
         : null;
+  }
+  const contentAssets = path.match(/^\/admin\/content\/([A-Za-z0-9_-]{1,80})\/assets$/);
+  if (method === "POST" && contentAssets !== null) {
+    const contentId = contentAssets[1];
+    if (contentId === undefined) {
+      return invalid();
+    }
+    return receiveAdminAsset(request, contentStudio, verifier, deviceSessions, contentId);
   }
   const contentAction = path.match(
     /^\/admin\/content\/([A-Za-z0-9_-]{1,80})\/(submit|approve|reject|publish)$/,
@@ -2289,6 +2300,32 @@ async function openAdminContentVersion(
   return mutateAdminContent(request, verifier, deviceSessions, (actor, body) =>
     contentStudio.openVersion(actor, contentId, body),
   );
+}
+
+async function receiveAdminAsset(
+  request: IncomingMessage,
+  contentStudio: ReturnType<typeof createContentStudioService>,
+  verifier: AccessTokenVerifier,
+  deviceSessions: DeviceSessionService,
+  contentId: string,
+): Promise<{ status: number; result: ServiceResult<unknown> }> {
+  return mutateAdminContent(request, verifier, deviceSessions, (actor, body) =>
+    contentStudio.receiveAsset(actor, contentId, body),
+  );
+}
+
+function mediaFromEnvironment() {
+  const bucket = process.env.BRAINARENA_MEDIA_BUCKET?.trim();
+  const cdnUrl = process.env.BRAINARENA_MEDIA_CDN_URL?.trim();
+  const region = process.env.BRAINARENA_AWS_REGION?.trim();
+  if (bucket === undefined || bucket.length === 0 || cdnUrl === undefined || cdnUrl.length === 0) {
+    return undefined;
+  }
+  return createS3MediaStore({
+    bucket,
+    cdnUrl,
+    region: region === undefined || region.length === 0 ? "us-east-1" : region,
+  });
 }
 
 async function actOnAdminContent(

@@ -791,7 +791,7 @@ function isChallenge(value: unknown): value is PublishedChallenge {
   if ("answerId" in value || "explanation" in value || "hints" in value || "order" in value) {
     return false;
   }
-  const mechanics = ["choice", "sequence", "staged"].filter((key) => key in value);
+  const mechanics = ["choice", "sequence", "staged", "visual"].filter((key) => key in value);
   if (mechanics.length > 1) {
     return false;
   }
@@ -801,7 +801,8 @@ function isChallenge(value: unknown): value is PublishedChallenge {
     typeof value.title === "string" &&
     (!("choice" in value) || isPublicChoice(value.choice)) &&
     (!("sequence" in value) || isPublicSequence(value.sequence)) &&
-    (!("staged" in value) || isPublicStaged(value.staged))
+    (!("staged" in value) || isPublicStaged(value.staged)) &&
+    (!("visual" in value) || isPublicVisual(value.visual))
   );
 }
 
@@ -814,21 +815,28 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
       value.items === undefined &&
       value.order === undefined &&
       value.stages === undefined &&
+      value.category === undefined &&
+      value.asset === undefined &&
       value.explanation === undefined &&
       value.hints === undefined
     );
   }
   if (value.mechanic === "sequence") {
-    return validSequenceContent(value);
+    return validSequenceContent(value) && value.category === undefined && value.asset === undefined;
   }
   if (value.mechanic === "staged") {
-    return validStagedContent(value);
+    return validStagedContent(value) && value.category === undefined && value.asset === undefined;
+  }
+  if (value.mechanic === "visual") {
+    return validVisualContent(value);
   }
   if (
     value.mechanic !== "choice" ||
     value.items !== undefined ||
     value.order !== undefined ||
     value.stages !== undefined ||
+    value.category !== undefined ||
+    value.asset !== undefined ||
     value.instructions !== undefined ||
     typeof value.prompt !== "string" ||
     value.prompt.length === 0
@@ -956,7 +964,11 @@ function validStagedContent(value: Record<string, unknown>): boolean {
     }
     const ids: string[] = [];
     for (const option of stage.options) {
-      if (!isLabeledItem(option) || optionIds.has(option.id)) {
+      if (
+        !isLabeledItem(option) ||
+        optionIds.has(option.id) ||
+        ("region" in option && option.region !== undefined)
+      ) {
         return false;
       }
       ids.push(option.id);
@@ -1033,6 +1045,130 @@ function isPublicSequence(value: unknown): boolean {
     ids.add(item.id);
   }
   return true;
+}
+
+function validVisualContent(value: Record<string, unknown>): boolean {
+  const categories = ["scene-investigation", "odd-one-out", "hidden-object", "visual-pattern"];
+  if (
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
+    value.stages !== undefined ||
+    !categories.includes(String(value.category)) ||
+    typeof value.prompt !== "string" ||
+    value.prompt.length === 0 ||
+    typeof value.explanation !== "string" ||
+    value.explanation.length === 0 ||
+    !Array.isArray(value.options) ||
+    value.options.length < 2 ||
+    value.options.length > 8
+  ) {
+    return false;
+  }
+  const ids: string[] = [];
+  for (const option of value.options) {
+    if (!isVisualOption(option)) {
+      return false;
+    }
+    ids.push(option.id);
+  }
+  if (new Set(ids).size !== ids.length || !ids.includes(String(value.answerId))) {
+    return false;
+  }
+  if (!isVisualAsset(value.asset) && value.asset !== undefined) {
+    return false;
+  }
+  return validHints(value.hints);
+}
+
+function isVisualOption(value: unknown): value is { id: string } {
+  if (!isLabeledItem(value)) {
+    return false;
+  }
+  if (!("region" in value) || value.region === undefined) {
+    return true;
+  }
+  return isRegion(value.region);
+}
+
+function isRegion(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    percent(value.x) &&
+    percent(value.y) &&
+    percent(value.width) &&
+    percent(value.height) &&
+    Number(value.width) > 0 &&
+    Number(value.height) > 0 &&
+    Number(value.x) + Number(value.width) <= 100 &&
+    Number(value.y) + Number(value.height) <= 100
+  );
+}
+
+function percent(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function isVisualAsset(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const types = ["image/jpeg", "image/png", "image/webp"];
+  return (
+    typeof value.id === "string" &&
+    typeof value.alt === "string" &&
+    value.alt.length > 0 &&
+    types.includes(String(value.sourceContentType)) &&
+    typeof value.width === "number" &&
+    typeof value.height === "number" &&
+    value.width > value.height &&
+    typeof value.uploadKey === "string" &&
+    value.uploadKey.startsWith("uploads/")
+  );
+}
+
+function isPublicVisual(value: unknown): boolean {
+  if (!isRecord(value) || value.mechanic !== "visual") {
+    return false;
+  }
+  if (
+    "answerId" in value ||
+    "hints" in value ||
+    "explanation" in value ||
+    "uploadKey" in value ||
+    "phoneKey" in value ||
+    "desktopKey" in value ||
+    "sourceContentType" in value
+  ) {
+    return false;
+  }
+  const categories = ["scene-investigation", "odd-one-out", "hidden-object", "visual-pattern"];
+  if (
+    !categories.includes(String(value.category)) ||
+    typeof value.prompt !== "string" ||
+    typeof value.alt !== "string" ||
+    value.alt.length === 0 ||
+    typeof value.phoneUrl !== "string" ||
+    typeof value.desktopUrl !== "string" ||
+    !value.phoneUrl.startsWith("https://") ||
+    !value.desktopUrl.startsWith("https://") ||
+    !value.phoneUrl.includes("/published/") ||
+    !value.desktopUrl.includes("/published/") ||
+    typeof value.width !== "number" ||
+    typeof value.height !== "number" ||
+    typeof value.hintCount !== "number" ||
+    value.hintCount < 0 ||
+    value.hintCount > 2 ||
+    !Array.isArray(value.options) ||
+    value.options.length < 2
+  ) {
+    return false;
+  }
+  return value.options.every(
+    (option) => isVisualOption(option) && !("answerId" in (option as object)),
+  );
 }
 
 function isPublicChoice(value: unknown): boolean {
