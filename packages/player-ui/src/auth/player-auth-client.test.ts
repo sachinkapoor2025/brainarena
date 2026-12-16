@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPlayerAuthClient } from "./player-auth-client.ts";
+import {
+  accountProgressSummary,
+  createMemoryAccountSessionStore,
+  createMemoryGuestSessionStore,
+  createPlayerAuthClient,
+} from "./player-auth-client.ts";
 
 const password = "horse-battery-staple";
 
@@ -128,6 +133,85 @@ test("an unverified sign-in does not keep a token", async () => {
     assert.equal(result.message.includes(password), false);
   }
   assert.equal(client.accessToken(), null);
+});
+
+test("a refreshed client restores the access token and reads server progress", async () => {
+  const account = createMemoryAccountSessionStore();
+  const calls: { url: string; authorization: string | null; body: string }[] = [];
+  const signed = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    fakeFetch(calls, [
+      {
+        ok: true,
+        data: { accessToken: "access-token-value", expiresIn: 3600, tokenType: "Bearer" },
+      },
+    ]),
+    createMemoryGuestSessionStore(),
+    account,
+  );
+  await signed.signIn({ email: "ada@example.com", password });
+  const restored = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    fakeFetch(calls, [
+      {
+        ok: true,
+        data: {
+          recorded: true,
+          overall: { points: 100, completedCount: 1, mastery: "unconfigured" },
+          achievementIds: ["first-clear"],
+        },
+      },
+      {
+        ok: true,
+        data: {
+          items: [
+            {
+              definitionId: "first-clear",
+              playerId: "player-1",
+              awardedAt: "2026-06-01T00:00:00.000Z",
+              source: "server",
+            },
+          ],
+        },
+      },
+    ]),
+    createMemoryGuestSessionStore(),
+    account,
+  );
+  assert.equal(restored.accessToken(), "access-token-value");
+  const progress = await restored.readAccountProgress();
+  assert.equal(progress.ok, true);
+  if (progress.ok) {
+    assert.equal(progress.data.points, 100);
+    assert.deepEqual(progress.data.achievementIds, ["first-clear"]);
+    assert.equal(accountProgressSummary(progress.data).points, "100");
+    assert.equal(JSON.stringify(progress).includes("player-1"), false);
+  }
+  assert.equal(calls.at(-2)?.authorization, "Bearer access-token-value");
+  assert.equal(calls.at(-1)?.url.endsWith("/players/me/achievements"), true);
+  assert.equal(
+    calls.some((call) => call.body.includes("finalScore")),
+    false,
+  );
+  const rejected = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            error: { code: "unauthenticated", message: "The access token is not valid." },
+          }),
+          { status: 401, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    createMemoryGuestSessionStore(),
+    account,
+  );
+  const failed = await rejected.readAccountProgress();
+  assert.equal(failed.ok, false);
+  assert.equal(rejected.accessToken(), null);
+  assert.equal(account.read(), null);
 });
 
 function fakeFetch(

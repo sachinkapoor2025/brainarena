@@ -347,7 +347,7 @@ async function route(
     return readProfile(request, players, verifier, deviceSessions);
   }
   if (method === "GET" && path === "/players/me/progress") {
-    return readProgress(request, progression, players, verifier, deviceSessions);
+    return readProgress(request, progression, players, guests, verifier, deviceSessions);
   }
   if (path === "/players/me/achievements") {
     return method === "GET"
@@ -1134,6 +1134,7 @@ async function readProgress(
   request: IncomingMessage,
   progression: ProgressionRepository,
   players: PlayerIdentityService,
+  guests: ReturnType<typeof createGuestSessionService>,
   verifier: AccessTokenVerifier,
   deviceSessions: DeviceSessionService,
 ): Promise<{ status: number; result: ServiceResult<unknown> }> {
@@ -1162,9 +1163,13 @@ async function readProgress(
     return { status: statusForError(profile.code), result: profile };
   }
   const stored = await progression.find(profile.data.playerId);
+  const achievementIds = await guests.mergedAchievementIds(profile.data.playerId);
   return {
     status: 200,
-    result: { ok: true, data: presentProgression(profile.data.playerId, stored) },
+    result: {
+      ok: true,
+      data: { ...presentProgression(profile.data.playerId, stored), achievementIds },
+    },
   };
 }
 

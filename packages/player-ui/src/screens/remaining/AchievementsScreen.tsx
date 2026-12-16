@@ -4,7 +4,7 @@ import { View } from "react-native";
 import type { PlayerAuthClient } from "../../auth/player-auth-client";
 import { Button } from "../../components/Button";
 import { TypeText } from "../../components/TypeText";
-import { GuestProgressCard } from "../GuestProgressCard";
+import { PlayerProgress } from "../AccountProgressCard";
 import { homeArrangement } from "../screen-layout";
 import { PreviewNotice } from "../PreviewNotice";
 import { achievementShelf } from "./achievement-preview";
@@ -25,7 +25,7 @@ export function AchievementsScreen({
         <TypeText role="headlineLg" responsive>
           Achievements
         </TypeText>
-        <GuestProgressCard auth={auth} />
+        <PlayerProgress auth={auth} />
         <Button
           variant="tertiary"
           onPress={() => {

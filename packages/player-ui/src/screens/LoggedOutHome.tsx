@@ -1,13 +1,14 @@
 import { colors, radius, spacing } from "@brainarena/ui-tokens";
 import type { NavigationPattern } from "@brainarena/ui-tokens";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Button } from "../components/Button";
 import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
 import type { PlayerAuthClient } from "../auth/player-auth-client";
-import { GuestProgressCard } from "./GuestProgressCard";
+import { PlayerProgress } from "./AccountProgressCard";
 import { playerJourney } from "./journey";
-import { guestGreeting } from "./player-greeting";
+import { guestGreeting, loadAuthenticatedDisplayName, playerGreeting } from "./player-greeting";
 import { loggedOutPreview } from "./preview-content";
 import { PreviewNotice } from "./PreviewNotice";
 import { loggedOutArrangement } from "./screen-layout";
@@ -25,13 +26,26 @@ export function LoggedOutHome({
 }) {
   const arrangement = loggedOutArrangement(pattern);
   const scoringFirst = section === "scoring";
+  const signedIn = auth !== undefined && auth.accessToken() !== null;
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadAuthenticatedDisplayName(auth).then((name) => {
+      if (!cancelled) {
+        setDisplayName(name);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
   return (
     <View style={{ gap: spacing["2xl"], maxWidth: "100%" }}>
       <PreviewNotice message={loggedOutPreview.notice} />
       {scoringFirst ? <ScoringCard /> : null}
       <View style={{ gap: spacing.sm }}>
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          {guestGreeting}
+          {signedIn ? playerGreeting(displayName) : guestGreeting}
         </TypeText>
         <TypeText role="labelSm" uppercase color={colors.primary}>
           {arrangement === "phone"
@@ -46,9 +60,11 @@ export function LoggedOutHome({
             ? loggedOutPreview.phoneLead
             : auth === undefined
               ? loggedOutPreview.desktopLead
-              : "Today's daily challenge is not assigned. Season points stay with this guest session."}
+              : signedIn
+                ? "Today's daily challenge is not assigned. Recorded points stay with this account."
+                : "Today's daily challenge is not assigned. Season points stay with this guest session."}
         </TypeText>
-        <GuestProgressCard auth={auth} />
+        <PlayerProgress auth={auth} />
       </View>
       <Quirk
         pose="welcome"

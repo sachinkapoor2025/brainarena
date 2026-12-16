@@ -41,6 +41,12 @@ export interface GuestSessionStore {
   clear(): void;
 }
 
+export interface AccountSessionStore {
+  read(): string | null;
+  write(token: string): void;
+  clear(): void;
+}
+
 export interface GuestProgressData {
   readonly profile: {
     readonly kind: "guest";
@@ -77,6 +83,43 @@ export function createMemoryGuestSessionStore(): GuestSessionStore {
     clear() {
       session = null;
     },
+  };
+}
+
+export function createMemoryAccountSessionStore(): AccountSessionStore {
+  let token: string | null = null;
+  return {
+    read: () => token,
+    write(next) {
+      token = next;
+    },
+    clear() {
+      token = null;
+    },
+  };
+}
+
+export interface AccountProgressData {
+  readonly recorded: boolean;
+  readonly points: number | null;
+  readonly completedCount: number | null;
+  readonly achievementIds: readonly string[];
+}
+
+export function accountProgressSummary(data: AccountProgressData): {
+  readonly points: string;
+  readonly completed: string;
+  readonly achievements: string;
+} {
+  return {
+    points:
+      data.recorded && data.points !== null ? String(data.points) : "No recorded progression.",
+    completed:
+      data.recorded && data.completedCount !== null
+        ? `${String(data.completedCount)} completed.`
+        : "No challenges completed.",
+    achievements:
+      data.achievementIds.length === 0 ? "No achievements." : data.achievementIds.join(", "),
   };
 }
 
@@ -166,6 +209,7 @@ export interface PlayerAuthClient {
   createGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
   ensureGuest(): Promise<PlayerAuthResult<{ readonly sessionId: string }>>;
   readGuestProgress(): Promise<PlayerAuthResult<GuestProgressData>>;
+  readAccountProgress(): Promise<PlayerAuthResult<AccountProgressData>>;
   listPublishedChallenges(zone: string): Promise<PlayerAuthResult<readonly CatalogueChallenge[]>>;
   readPublishedChallenge(challengeId: string): Promise<PlayerAuthResult<CatalogueChallenge>>;
   startChallenge(challengeId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
@@ -191,8 +235,9 @@ export function createPlayerAuthClient(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
   store: GuestSessionStore = createMemoryGuestSessionStore(),
+  accountStore: AccountSessionStore = createMemoryAccountSessionStore(),
 ): PlayerAuthClient {
-  let token: string | null = null;
+  let token: string | null = accountStore.read();
   let credential: string | null = null;
   let sessionId: string | null = null;
   let guestKey: string | null = null;
@@ -347,6 +392,14 @@ export function createPlayerAuthClient(
     return { ok: true, data: parsed };
   }
 
+  function dropAccount<T>(result: PlayerAuthResult<T>): PlayerAuthResult<T> {
+    if (!result.ok && result.status === 401 && result.code === "unauthenticated") {
+      token = null;
+      accountStore.clear();
+    }
+    return result;
+  }
+
   async function withGuest<T>(
     path: string,
     body: unknown,
@@ -409,6 +462,11 @@ export function createPlayerAuthClient(
         tokenType: "Bearer";
       }>(fetchImpl, root, "/auth/sign-in", input, null);
       token = result.ok ? result.data.accessToken : null;
+      if (token === null) {
+        accountStore.clear();
+      } else {
+        accountStore.write(token);
+      }
       return result;
     },
     forgotPassword(input) {
@@ -420,6 +478,7 @@ export function createPlayerAuthClient(
     async signOut() {
       const current = token;
       token = null;
+      accountStore.clear();
       if (current === null) {
         return { ok: true, data: { signedOut: true } };
       }
@@ -431,7 +490,39 @@ export function createPlayerAuthClient(
       }
       return send<PlayerProfileData>(fetchImpl, root, "/players/me", null, token, {
         method: "GET",
+      }).then((result) => dropAccount(result));
+    },
+    async readAccountProgress() {
+      if (token === null) {
+        return missingToken();
+      }
+      const progress = await send<unknown>(fetchImpl, root, "/players/me/progress", null, token, {
+        method: "GET",
       });
+      if (!progress.ok) {
+        return dropAccount(progress);
+      }
+      const achievements = await send<unknown>(
+        fetchImpl,
+        root,
+        "/players/me/achievements",
+        null,
+        token,
+        { method: "GET" },
+      );
+      if (!achievements.ok) {
+        return dropAccount(achievements);
+      }
+      const parsed = parseAccountProgress(progress.data, achievements.data);
+      if (parsed === null) {
+        return {
+          ok: false,
+          status: 200,
+          code: "unavailable",
+          message: "Account progress could not be read.",
+        };
+      }
+      return { ok: true, data: parsed };
     },
     async createProfile(input) {
       if (token === null) {
@@ -664,6 +755,70 @@ async function send<T>(
     code: "unavailable",
     message: "Authentication is unavailable.",
   };
+}
+
+function parseAccountProgress(
+  progress: unknown,
+  achievements: unknown,
+): AccountProgressData | null {
+  if (
+    !isRecord(progress) ||
+    typeof progress["recorded"] !== "boolean" ||
+    !isRecord(progress["overall"])
+  ) {
+    return null;
+  }
+  const overall = progress["overall"];
+  const points = overall["points"];
+  const completedCount = overall["completedCount"];
+  if (!validCount(points) || !validCount(completedCount)) {
+    return null;
+  }
+  if (!progress["recorded"] && (points !== null || completedCount !== null)) {
+    return null;
+  }
+  const merged = stringList(progress["achievementIds"] ?? []);
+  const awarded = awardedIds(achievements);
+  if (merged === null || awarded === null) {
+    return null;
+  }
+  const achievementIds = [...merged];
+  for (const id of awarded) {
+    if (!achievementIds.includes(id)) {
+      achievementIds.push(id);
+    }
+  }
+  return {
+    recorded: progress["recorded"],
+    points,
+    completedCount,
+    achievementIds,
+  };
+}
+
+function validCount(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isInteger(value) && value >= 0);
+}
+
+function awardedIds(value: unknown): readonly string[] | null {
+  if (!isRecord(value) || !Array.isArray(value["items"])) {
+    return null;
+  }
+  const ids: string[] = [];
+  for (const item of value["items"]) {
+    if (
+      !isRecord(item) ||
+      item["source"] !== "server" ||
+      typeof item["definitionId"] !== "string"
+    ) {
+      return null;
+    }
+    if (item["definitionId"].length === 0) {
+      return null;
+    }
+    ids.push(item["definitionId"]);
+  }
+  return ids;
 }
 
 function readCatalogueItems(value: unknown): readonly CatalogueChallenge[] | null {

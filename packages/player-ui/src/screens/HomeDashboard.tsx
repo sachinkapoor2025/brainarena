@@ -8,7 +8,7 @@ import { Quirk } from "../components/Quirk";
 import { TypeText } from "../components/TypeText";
 import { focusRing } from "../styles";
 import { useFocusState } from "../use-focus-state";
-import { GuestProgressCard } from "./GuestProgressCard";
+import { PlayerProgress } from "./AccountProgressCard";
 import { playerJourney, zonePath } from "./journey";
 import { loadAuthenticatedDisplayName, playerGreeting } from "./player-greeting";
 import { homePreview } from "./preview-content";
@@ -114,7 +114,7 @@ export function HomeDashboard({
               {homePreview.seasonBody}
             </TypeText>
           ) : (
-            <GuestProgressCard auth={auth} />
+            <PlayerProgress auth={auth} />
           )}
         </View>
       </View>

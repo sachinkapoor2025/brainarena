@@ -219,6 +219,8 @@ test("guest progress and achievements merge once and do not duplicate", async ()
   assert.equal(retry.ok && retry.data.points, 100);
   assert.deepEqual(retry.ok ? retry.data.achievementIds : [], ["first-clear", "second-clear"]);
   assert.equal((await adapters.achievements.findAwards("player-a")).items.length, 0);
+  assert.deepEqual(await guests.mergedAchievementIds("player-a"), ["first-clear", "second-clear"]);
+  assert.deepEqual(await guests.mergedAchievementIds("player-b"), []);
   assert.equal(otherKey.ok && otherKey.data.pointsApplied, 0);
   const audits = await adapters.audit.list();
   assert.equal(audits.filter((record) => record.action === "guest_progress_merged").length, 1);

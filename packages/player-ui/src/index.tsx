@@ -23,7 +23,11 @@ export { TextField } from "./components/TextField";
 export { Toggle } from "./components/Toggle";
 export { TypeText } from "./components/TypeText";
 export { createPlayerAuthClient } from "./auth/player-auth-client";
-export type { GuestSessionStore, StoredGuestSession } from "./auth/player-auth-client";
+export type {
+  AccountSessionStore,
+  GuestSessionStore,
+  StoredGuestSession,
+} from "./auth/player-auth-client";
 export {
   createBrowserPushPermissionSource,
   createExpoPushPermissionSource,

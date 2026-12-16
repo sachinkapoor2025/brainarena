@@ -106,18 +106,37 @@ export function TransferScreen({
             <TypeText role="labelSm" uppercase color={colors.primary}>
               {transferPreview.eyebrow}
             </TypeText>
-            <TypeText role="titleLg">{transferPreview.ready}</TypeText>
-            {transferPreview.challenges.map((challenge) => (
-              <View key={challenge.title} style={{ gap: spacing.xs }}>
-                <TypeText role="titleMd">{challenge.title}</TypeText>
+            <TypeText role="titleLg">
+              {auth === undefined ? transferPreview.ready : "Server merge"}
+            </TypeText>
+            {auth === undefined
+              ? transferPreview.challenges.map((challenge) => (
+                  <View key={challenge.title} style={{ gap: spacing.xs }}>
+                    <TypeText role="titleMd">{challenge.title}</TypeText>
+                    <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
+                      {challenge.points}
+                    </TypeText>
+                  </View>
+                ))
+              : null}
+            {auth !== undefined && prior !== null && prior.ok ? (
+              <View style={{ gap: spacing.xs }}>
+                <TypeText role="bodyMd">{`Points added ${String(prior.data.pointsApplied)}`}</TypeText>
                 <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-                  {challenge.points}
+                  {`Guest points ${String(prior.data.points)}`}
+                </TypeText>
+                <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
+                  {prior.data.achievementIds.length === 0
+                    ? "No achievements."
+                    : prior.data.achievementIds.join(", ")}
                 </TypeText>
               </View>
-            ))}
-            <TypeText role="bodySm" color={colors.onSurfaceVariant}>
-              {transferPreview.blocked} — blocked in the sample ledger.
-            </TypeText>
+            ) : null}
+            {auth === undefined ? (
+              <TypeText role="bodySm" color={colors.onSurfaceVariant}>
+                {transferPreview.blocked} — blocked in the sample ledger.
+              </TypeText>
+            ) : null}
             {notice === null ? null : tone === "preview" ? (
               <PreviewNotice message={notice} />
             ) : (
@@ -144,14 +163,14 @@ export function TransferScreen({
             <Button
               variant="tertiary"
               onPress={() => {
-                onNavigate(playerJourney.guestEntry);
+                onNavigate(auth === undefined ? playerJourney.guestEntry : playerJourney.home);
               }}
             >
-              Back to guest entry
+              {auth === undefined ? "Back to guest entry" : "View account progress"}
             </Button>
           </Panel>
         ) : null}
-        {showStates || showEdge ? (
+        {auth === undefined && (showStates || showEdge) ? (
           <View
             style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, minWidth: 0, gap: spacing.md }}
           >

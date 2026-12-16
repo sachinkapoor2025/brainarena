@@ -80,6 +80,9 @@ export function createGuestSessionService(deps: GuestSessionServiceDeps) {
     }): Promise<ServiceResult<GuestMergeOutcome>> {
       return mergeGuest(deps, input);
     },
+    mergedAchievementIds(playerId: string): Promise<readonly string[]> {
+      return readMergedAchievementIds(deps, playerId);
+    },
   };
 }
 
@@ -509,6 +512,29 @@ async function finishReplay(
       achievementIds: replayed.merge.achievementIds,
     },
   };
+}
+
+async function readMergedAchievementIds(
+  deps: GuestSessionServiceDeps,
+  playerId: string,
+): Promise<readonly string[]> {
+  const player = await deps.players.findById(playerId);
+  if (player === null) {
+    return [];
+  }
+  const ids: string[] = [];
+  for (const guestId of player.mergedGuestSessionIds) {
+    const session = await deps.guests.findById(guestId);
+    if (session === null || session.mergedIntoPlayerId !== playerId) {
+      continue;
+    }
+    for (const id of session.merge.achievementIds) {
+      if (!ids.includes(id)) {
+        ids.push(id);
+      }
+    }
+  }
+  return ids;
 }
 
 async function writeAudit(

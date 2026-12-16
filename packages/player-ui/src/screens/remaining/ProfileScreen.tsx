@@ -6,7 +6,7 @@ import type { PlayerAuthClient } from "../../auth/player-auth-client";
 import { Button } from "../../components/Button";
 import { Toggle } from "../../components/Toggle";
 import { TypeText } from "../../components/TypeText";
-import { GuestProgressCard } from "../GuestProgressCard";
+import { PlayerProgress } from "../AccountProgressCard";
 import { playerJourney } from "../journey";
 import { loadAuthenticatedDisplayName, playerGreeting } from "../player-greeting";
 import { homeArrangement } from "../screen-layout";
@@ -76,7 +76,7 @@ export function ProfileScreen({
           />
         </View>
       ) : (
-        <GuestProgressCard auth={auth} />
+        <PlayerProgress auth={auth} />
       )}
       {auth !== undefined ? null : (
         <View style={{ gap: spacing.sm }}>
