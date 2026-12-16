@@ -20,11 +20,13 @@ export interface ChallengeSessionState {
   readonly incorrectCount: number;
   readonly submissionLocked: boolean;
   readonly rankedAwardConsumed: boolean;
+  readonly stageIndex: number;
 }
 
 export type SessionCommand =
   | { readonly type: "start" }
   | { readonly type: "submit_answer"; readonly correct: boolean }
+  | { readonly type: "advance_stage" }
   | { readonly type: "retry" }
   | { readonly type: "use_hint" }
   | { readonly type: "reveal" }
@@ -42,6 +44,7 @@ export function createChallengeSession(mode: SessionMode = "ranked"): ChallengeS
     incorrectCount: 0,
     submissionLocked: false,
     rankedAwardConsumed: false,
+    stageIndex: 0,
   };
 }
 
@@ -65,6 +68,11 @@ export function reduceChallengeSession(
         incorrectCount: state.incorrectCount + 1,
         submissionLocked: true,
       });
+    case "advance_stage":
+      if (state.phase !== "in_progress" || state.submissionLocked) {
+        return invalid();
+      }
+      return ok({ ...state, stageIndex: state.stageIndex + 1 });
     case "retry":
       if (state.phase !== "incorrect") {
         return invalid();

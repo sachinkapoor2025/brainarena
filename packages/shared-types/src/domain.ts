@@ -133,18 +133,27 @@ export interface SequenceItem {
   readonly label: string;
 }
 
+export interface ContentStage {
+  readonly id: string;
+  readonly prompt: string;
+  readonly options: readonly ChoiceOption[];
+  readonly answerId: string;
+  readonly hint?: string;
+}
+
 export interface ContentVersion {
   readonly id: string;
   readonly version: number;
   readonly zone: ZoneSlug;
   readonly title: string;
   readonly answerId: string;
-  readonly mechanic?: "choice" | "sequence";
+  readonly mechanic?: "choice" | "sequence" | "staged";
   readonly prompt?: string;
   readonly instructions?: string;
   readonly options?: readonly ChoiceOption[];
   readonly items?: readonly SequenceItem[];
   readonly order?: readonly string[];
+  readonly stages?: readonly ContentStage[];
   readonly explanation?: string;
   readonly hints?: readonly string[];
   readonly status: ContentStatus;
@@ -292,6 +301,13 @@ export interface PublishedSequence {
   readonly hintCount: number;
 }
 
+export interface PublishedStaged {
+  readonly mechanic: "staged";
+  readonly prompt: string;
+  readonly stageCount: number;
+  readonly hintCount: number;
+}
+
 export interface PublishedChallenge {
   readonly id: string;
   readonly zone: ZoneSlug;
@@ -300,6 +316,7 @@ export interface PublishedChallenge {
   readonly title: string;
   readonly choice?: PublishedChoice;
   readonly sequence?: PublishedSequence;
+  readonly staged?: PublishedStaged;
 }
 
 export type SessionOwner =
@@ -316,6 +333,7 @@ export interface StoredChallengeSession {
   readonly hintsUsed: number;
   readonly incorrectCount: number;
   readonly submissionLocked: boolean;
+  readonly stageIndex?: number;
   readonly startedAt?: string;
 }
 

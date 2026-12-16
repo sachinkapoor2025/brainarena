@@ -26,6 +26,7 @@ export { createPlayerAuthClient } from "./auth/player-auth-client";
 export type {
   AccountSessionStore,
   GuestSessionStore,
+  OpenAttemptStore,
   StoredGuestSession,
 } from "./auth/player-auth-client";
 export {

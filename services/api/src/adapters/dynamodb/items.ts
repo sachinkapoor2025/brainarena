@@ -288,6 +288,7 @@ export function sameAttemptState(
     left.hintsUsed === right.hintsUsed &&
     left.incorrectCount === right.incorrectCount &&
     left.submissionLocked === right.submissionLocked &&
+    (left.stageIndex ?? 0) === (right.stageIndex ?? 0) &&
     left.startedAt === right.startedAt
   );
 }
@@ -790,7 +791,8 @@ function isChallenge(value: unknown): value is PublishedChallenge {
   if ("answerId" in value || "explanation" in value || "hints" in value || "order" in value) {
     return false;
   }
-  if ("choice" in value && "sequence" in value) {
+  const mechanics = ["choice", "sequence", "staged"].filter((key) => key in value);
+  if (mechanics.length > 1) {
     return false;
   }
   return (
@@ -798,7 +800,8 @@ function isChallenge(value: unknown): value is PublishedChallenge {
     typeof value.id === "string" &&
     typeof value.title === "string" &&
     (!("choice" in value) || isPublicChoice(value.choice)) &&
-    (!("sequence" in value) || isPublicSequence(value.sequence))
+    (!("sequence" in value) || isPublicSequence(value.sequence)) &&
+    (!("staged" in value) || isPublicStaged(value.staged))
   );
 }
 
@@ -810,6 +813,7 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
       value.options === undefined &&
       value.items === undefined &&
       value.order === undefined &&
+      value.stages === undefined &&
       value.explanation === undefined &&
       value.hints === undefined
     );
@@ -817,10 +821,14 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
   if (value.mechanic === "sequence") {
     return validSequenceContent(value);
   }
+  if (value.mechanic === "staged") {
+    return validStagedContent(value);
+  }
   if (
     value.mechanic !== "choice" ||
     value.items !== undefined ||
     value.order !== undefined ||
+    value.stages !== undefined ||
     value.instructions !== undefined ||
     typeof value.prompt !== "string" ||
     value.prompt.length === 0
@@ -860,6 +868,9 @@ function validSequenceContent(value: Record<string, unknown>): boolean {
     value.instructions !== undefined &&
     (typeof value.instructions !== "string" || value.instructions.length === 0)
   ) {
+    return false;
+  }
+  if (value.stages !== undefined) {
     return false;
   }
   if (!Array.isArray(value.items) || value.items.length < 2 || !Array.isArray(value.order)) {
@@ -910,6 +921,84 @@ function validHints(value: unknown): boolean {
     Array.isArray(value) &&
     value.length <= 2 &&
     value.every((hint) => typeof hint === "string" && hint.length > 0)
+  );
+}
+
+function validStagedContent(value: Record<string, unknown>): boolean {
+  if (
+    value.options !== undefined ||
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
+    value.hints !== undefined ||
+    typeof value.prompt !== "string" ||
+    value.prompt.length === 0 ||
+    typeof value.explanation !== "string" ||
+    value.explanation.length === 0 ||
+    !Array.isArray(value.stages) ||
+    value.stages.length < 3 ||
+    value.stages.length > 8
+  ) {
+    return false;
+  }
+  const stageIds = new Set<string>();
+  const optionIds = new Set<string>();
+  for (const stage of value.stages) {
+    if (!isRecord(stage) || typeof stage.id !== "string" || stage.id.length === 0) {
+      return false;
+    }
+    if (stageIds.has(stage.id) || typeof stage.prompt !== "string" || stage.prompt.length === 0) {
+      return false;
+    }
+    stageIds.add(stage.id);
+    if (!Array.isArray(stage.options) || stage.options.length < 2 || stage.options.length > 6) {
+      return false;
+    }
+    const ids: string[] = [];
+    for (const option of stage.options) {
+      if (!isLabeledItem(option) || optionIds.has(option.id)) {
+        return false;
+      }
+      ids.push(option.id);
+      optionIds.add(option.id);
+    }
+    if (new Set(ids).size !== ids.length || !ids.includes(String(stage.answerId))) {
+      return false;
+    }
+    if (
+      stage.hint !== undefined &&
+      (typeof stage.hint !== "string" || stage.hint.length === 0 || stage.hint.length > 200)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isPublicStaged(value: unknown): boolean {
+  if (!isRecord(value) || value.mechanic !== "staged" || typeof value.prompt !== "string") {
+    return false;
+  }
+  if (
+    "stages" in value ||
+    "options" in value ||
+    "answerId" in value ||
+    "explanation" in value ||
+    "hints" in value ||
+    "order" in value
+  ) {
+    return false;
+  }
+  return (
+    typeof value.stageCount === "number" &&
+    Number.isInteger(value.stageCount) &&
+    value.stageCount >= 3 &&
+    value.stageCount <= 8 &&
+    typeof value.hintCount === "number" &&
+    Number.isInteger(value.hintCount) &&
+    value.hintCount >= 0 &&
+    value.hintCount <= 2 &&
+    value.prompt.length > 0
   );
 }
 
@@ -977,7 +1066,14 @@ function isAttempt(value: unknown): value is StoredChallengeSession {
     return false;
   }
   return (
-    typeof value.id === "string" && isRecord(value.owner) && typeof value.challengeId === "string"
+    typeof value.id === "string" &&
+    isRecord(value.owner) &&
+    typeof value.challengeId === "string" &&
+    (value.stageIndex === undefined ||
+      (typeof value.stageIndex === "number" &&
+        Number.isInteger(value.stageIndex) &&
+        value.stageIndex >= 0 &&
+        value.stageIndex <= 8))
   );
 }
 

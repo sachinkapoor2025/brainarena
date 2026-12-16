@@ -8,6 +8,7 @@ import type { PushRegistrationSource } from "@brainarena/player-ui";
 import { adminRoles } from "@brainarena/shared-types";
 import { createBrowserAccountSessionStore } from "./account-session-store";
 import { createBrowserGuestSessionStore } from "./guest-session-store";
+import { createBrowserOpenAttemptStore } from "./open-attempt-store";
 import { adminRoleSchema } from "@brainarena/shared-validation";
 import { colors, uiTokensStatus } from "@brainarena/ui-tokens";
 import { useFonts } from "expo-font";
@@ -37,6 +38,7 @@ function playerAuthClient() {
     fetch,
     createBrowserGuestSessionStore(),
     createBrowserAccountSessionStore(),
+    createBrowserOpenAttemptStore(),
   );
 }
 

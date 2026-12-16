@@ -164,6 +164,15 @@ export const playerApiContracts = [
     module: "attempts",
   },
   {
+    id: "session_get",
+    method: "GET",
+    path: "/challenge-sessions/:sessionId",
+    auth: "session_owner",
+    idempotencyKey: false,
+    implemented: true,
+    module: "attempts",
+  },
+  {
     id: "answer_submit",
     method: "POST",
     path: "/challenge-sessions/:sessionId/answers",

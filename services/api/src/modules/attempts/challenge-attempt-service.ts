@@ -51,11 +51,21 @@ export interface ChallengeAttemptServiceDeps {
   readonly ids: IdSource;
 }
 
+export interface AttemptStageView {
+  readonly index: number;
+  readonly count: number;
+  readonly id: string;
+  readonly prompt: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+  readonly hintAvailable: boolean;
+}
+
 export interface AttemptView {
   readonly session: StoredChallengeSession;
   readonly award: ScoreAward | null;
   readonly hintText?: string | null;
   readonly explanation?: string | null;
+  readonly stage?: AttemptStageView | null;
 }
 
 interface AttemptCommand {
@@ -162,6 +172,7 @@ async function startAttempt(
     hintsUsed: started.state.hintsUsed,
     incorrectCount: started.state.incorrectCount,
     submissionLocked: started.state.submissionLocked,
+    ...(challenge.staged !== undefined ? { stageIndex: 0 } : {}),
     startedAt: deps.clock.nowIso(),
   };
   const committed = await commitSessionProgress(
@@ -183,30 +194,28 @@ async function startAttempt(
   if (committed !== null) {
     return committed;
   }
-  return { ok: true, data: { session, award: null } };
+  return { ok: true, data: await withStage(deps, { session, award: null }) };
 }
 
 async function answerAttempt(
   deps: ChallengeAttemptServiceDeps,
   input: AttemptCommand & ({ readonly answerId: string } | { readonly order: readonly string[] }),
 ): Promise<ServiceResult<AttemptView>> {
-  const owned = await loadOwned(deps, input.actor, input.sessionId);
-  if (!owned.ok) {
-    return owned;
-  }
-  const pinned = await pinnedPlay(deps, owned.data.session);
-  if (pinned === null) {
-    return serviceError("not_found", "The published version for this attempt is not available.");
-  }
-  const judged = judgeAnswer(pinned, input);
-  if (!judged.ok) {
-    return judged;
-  }
-  const correct = judged.data.correct;
   return mutate(deps, input, "answer", async (session) => {
+    const pinned = await pinnedPlay(deps, session);
+    if (pinned === null) {
+      return serviceError("not_found", "The published version for this attempt is not available.");
+    }
+    const judged = judgeAnswer(pinned, session.stageIndex ?? 0, input);
+    if (!judged.ok) {
+      return judged;
+    }
+    if (judged.data.advance) {
+      return applyCommand(session, { type: "advance_stage" });
+    }
     const reduced = applyCommand(session, {
       type: "submit_answer",
-      correct,
+      correct: judged.data.correct,
     });
     if (!reduced.ok || reduced.data.session.phase !== "incorrect") {
       return reduced;
@@ -217,8 +226,18 @@ async function answerAttempt(
 
 function judgeAnswer(
   pinned: PinnedPlay,
+  stageIndex: number,
   input: { readonly answerId?: string; readonly order?: readonly string[] },
-): ServiceResult<{ readonly correct: boolean }> {
+): ServiceResult<{ readonly correct: boolean; readonly advance: boolean }> {
+  if (pinned.stages !== null) {
+    if (input.order !== undefined) {
+      return serviceError("validation_error", "Choose the option for this stage.");
+    }
+    if (input.answerId === undefined) {
+      return serviceError("validation_error", "Choose one answer.");
+    }
+    return judgeStage(pinned.stages, stageIndex, input.answerId);
+  }
   if (input.order !== undefined) {
     if (pinned.order === null) {
       return serviceError("validation_error", "This challenge takes one answer.");
@@ -230,6 +249,7 @@ function judgeAnswer(
       ok: true,
       data: {
         correct: pinned.order.every((id, index) => input.order?.[index] === id),
+        advance: false,
       },
     };
   }
@@ -242,7 +262,35 @@ function judgeAnswer(
   if (pinned.optionIds !== null && !pinned.optionIds.includes(input.answerId)) {
     return serviceError("validation_error", "Choose one of the options.");
   }
-  return { ok: true, data: { correct: pinned.answerId === input.answerId } };
+  return { ok: true, data: { correct: pinned.answerId === input.answerId, advance: false } };
+}
+
+function judgeStage(
+  stages: readonly PinnedStage[],
+  stageIndex: number,
+  answerId: string,
+): ServiceResult<{ readonly correct: boolean; readonly advance: boolean }> {
+  const current = stages[stageIndex];
+  if (current === undefined) {
+    return serviceError("invalid_transition", "That stage is not open.");
+  }
+  if (current.options.some((option) => option.id === answerId)) {
+    const correct = current.answerId === answerId;
+    return { ok: true, data: { correct, advance: correct && stageIndex < stages.length - 1 } };
+  }
+  for (let index = stageIndex + 1; index < stages.length; index += 1) {
+    const stage = stages[index];
+    if (stage?.options.some((option) => option.id === answerId) === true) {
+      return serviceError("validation_error", "That stage is not open yet.");
+    }
+  }
+  for (let index = 0; index < stageIndex; index += 1) {
+    const stage = stages[index];
+    if (stage?.options.some((option) => option.id === answerId) === true) {
+      return serviceError("validation_error", "That stage is already complete.");
+    }
+  }
+  return serviceError("validation_error", "Choose one of the options.");
 }
 
 function isPermutation(order: readonly string[], submitted: readonly string[]): boolean {
@@ -299,7 +347,7 @@ async function mutate(
   if (committed !== null) {
     return committed;
   }
-  return applied;
+  return { ok: true, data: await withStage(deps, applied.data) };
 }
 
 async function commitSessionProgress(
@@ -457,8 +505,13 @@ async function hintAttempt(
     return hinted;
   }
   const pinned = await pinnedPlay(deps, hinted.data.session);
-  const hintText = pinned?.hints[hinted.data.session.hintsUsed - 1] ?? null;
-  return { ok: true, data: { ...hinted.data, hintText } };
+  const stageIndex = hinted.data.session.stageIndex ?? 0;
+  const stageHint = pinned?.stages?.[stageIndex]?.hint;
+  const hintText =
+    pinned?.stages !== null && pinned?.stages !== undefined
+      ? (stageHint ?? null)
+      : (pinned?.hints[hinted.data.session.hintsUsed - 1] ?? null);
+  return { ok: true, data: await withStage(deps, { ...hinted.data, hintText }) };
 }
 
 async function publishedChallenge(
@@ -499,7 +552,7 @@ async function loadOwned(
   if (session.phase === "completed" || session.phase === "revealed") {
     return { ok: true, data: await withExplanation(deps, { session, award: null }) };
   }
-  return { ok: true, data: { session, award: null } };
+  return { ok: true, data: await withStage(deps, { session, award: null }) };
 }
 
 async function loadScored(
@@ -618,6 +671,9 @@ function applyCommand(
         hintsUsed: reduced.state.hintsUsed,
         incorrectCount: reduced.state.incorrectCount,
         submissionLocked: reduced.state.submissionLocked,
+        ...(session.stageIndex !== undefined || reduced.state.stageIndex > 0
+          ? { stageIndex: reduced.state.stageIndex }
+          : {}),
       },
       award: null,
     },
@@ -632,6 +688,7 @@ function toEngine(session: StoredChallengeSession): ChallengeSessionState {
     incorrectCount: session.incorrectCount,
     submissionLocked: session.submissionLocked,
     rankedAwardConsumed: session.phase === "completed" && session.mode === "ranked",
+    stageIndex: session.stageIndex ?? 0,
   };
 }
 
@@ -661,11 +718,20 @@ async function findTransferredAward(
   return null;
 }
 
+interface PinnedStage {
+  readonly id: string;
+  readonly prompt: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+  readonly answerId: string;
+  readonly hint?: string;
+}
+
 interface PinnedPlay {
   readonly answerId: string;
   readonly zone: ZoneSlug;
   readonly optionIds: readonly string[] | null;
   readonly order: readonly string[] | null;
+  readonly stages: readonly PinnedStage[] | null;
   readonly hints: readonly string[];
   readonly explanation: string | null;
 }
@@ -694,7 +760,7 @@ async function pinnedPlay(
   if (live === null || live.version !== session.challengeVersion) {
     return null;
   }
-  if (live.sequence !== undefined) {
+  if (live.sequence !== undefined || live.staged !== undefined) {
     return null;
   }
   const answerId = await deps.catalogue.correctAnswerId(session.challengeId);
@@ -706,6 +772,7 @@ async function pinnedPlay(
     zone: live.zone,
     optionIds: live.choice?.options.map((option) => option.id) ?? null,
     order: null,
+    stages: null,
     hints: [],
     explanation: null,
   };
@@ -714,9 +781,16 @@ async function pinnedPlay(
 function playFromVersion(version: {
   readonly answerId: string;
   readonly zone: ZoneSlug;
-  readonly mechanic?: "choice" | "sequence";
-  readonly options?: readonly { readonly id: string }[];
+  readonly mechanic?: "choice" | "sequence" | "staged";
+  readonly options?: readonly { readonly id: string; readonly label: string }[];
   readonly order?: readonly string[];
+  readonly stages?: readonly {
+    readonly id: string;
+    readonly prompt: string;
+    readonly options: readonly { readonly id: string; readonly label: string }[];
+    readonly answerId: string;
+    readonly hint?: string;
+  }[];
   readonly hints?: readonly string[];
   readonly explanation?: string;
 }): PinnedPlay | null {
@@ -726,14 +800,60 @@ function playFromVersion(version: {
   ) {
     return null;
   }
+  if (
+    version.mechanic === "staged" &&
+    (version.stages === undefined || version.stages.length < 3)
+  ) {
+    return null;
+  }
   return {
     answerId: version.answerId,
     zone: version.zone,
     optionIds:
       version.mechanic === "choice" ? (version.options?.map((option) => option.id) ?? []) : null,
     order: version.mechanic === "sequence" ? [...(version.order ?? [])] : null,
+    stages:
+      version.mechanic === "staged"
+        ? (version.stages?.map((stage) => ({
+            id: stage.id,
+            prompt: stage.prompt,
+            options: stage.options.map((option) => ({ id: option.id, label: option.label })),
+            answerId: stage.answerId,
+            ...(stage.hint !== undefined ? { hint: stage.hint } : {}),
+          })) ?? null)
+        : null,
     hints: version.hints ?? [],
     explanation: version.explanation ?? null,
+  };
+}
+
+async function withStage(
+  deps: ChallengeAttemptServiceDeps,
+  view: AttemptView,
+): Promise<AttemptView> {
+  if (view.session.phase !== "in_progress" && view.session.phase !== "incorrect") {
+    return view;
+  }
+  const pinned = await pinnedPlay(deps, view.session);
+  const stages = pinned?.stages;
+  if (stages === null || stages === undefined) {
+    return view;
+  }
+  const index = view.session.stageIndex ?? 0;
+  const stage = stages[index];
+  if (stage === undefined) {
+    return view;
+  }
+  return {
+    ...view,
+    stage: {
+      index,
+      count: stages.length,
+      id: stage.id,
+      prompt: stage.prompt,
+      options: stage.options.map((option) => ({ id: option.id, label: option.label })),
+      hintAvailable: stage.hint !== undefined && view.session.hintsUsed < 2,
+    },
   };
 }
 
@@ -774,6 +894,9 @@ function rejectUntrusted(
 ): ReturnType<typeof serviceError> | null {
   if (clientSubmittedScore(body) || "correct" in body) {
     return serviceError("client_score_rejected", "The server scores the attempt.");
+  }
+  if ("stageIndex" in body || "stageId" in body || "currentStage" in body) {
+    return serviceError("validation_error", "The server chooses the stage.");
   }
   if (
     "role" in body ||

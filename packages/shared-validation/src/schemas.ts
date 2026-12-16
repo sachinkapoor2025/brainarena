@@ -130,12 +130,19 @@ const contentRevision = z.number().int().positive();
 
 function refinePlayableContent(
   value: {
-    readonly mechanic?: "choice" | "sequence";
+    readonly mechanic?: "choice" | "sequence" | "staged";
     readonly prompt?: string;
     readonly instructions?: string;
     readonly options?: readonly { readonly id: string; readonly label: string }[];
     readonly items?: readonly { readonly id: string; readonly label: string }[];
     readonly order?: readonly string[];
+    readonly stages?: readonly {
+      readonly id: string;
+      readonly prompt: string;
+      readonly options: readonly { readonly id: string; readonly label: string }[];
+      readonly answerId: string;
+      readonly hint?: string;
+    }[];
     readonly answerId?: string;
     readonly explanation?: string;
     readonly hints?: readonly string[];
@@ -148,6 +155,7 @@ function refinePlayableContent(
     value.options !== undefined ||
     value.items !== undefined ||
     value.order !== undefined ||
+    value.stages !== undefined ||
     value.explanation !== undefined ||
     (value.hints !== undefined && value.hints.length > 0);
   if (value.mechanic === undefined) {
@@ -167,7 +175,11 @@ function refinePlayableContent(
     refineChoice(value, ctx);
     return;
   }
-  refineSequence(value, ctx);
+  if (value.mechanic === "sequence") {
+    refineSequence(value, ctx);
+    return;
+  }
+  refineStaged(value, ctx);
 }
 
 function refineChoice(
@@ -177,13 +189,19 @@ function refineChoice(
     readonly options?: readonly { readonly id: string; readonly label: string }[];
     readonly items?: readonly { readonly id: string; readonly label: string }[];
     readonly order?: readonly string[];
+    readonly stages?: readonly unknown[];
     readonly answerId?: string;
     readonly explanation?: string;
     readonly hints?: readonly string[];
   },
   ctx: z.RefinementCtx,
 ): void {
-  if (value.items !== undefined || value.order !== undefined || value.instructions !== undefined) {
+  if (
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
+    value.stages !== undefined
+  ) {
     ctx.addIssue({
       code: "custom",
       path: ["mechanic"],
@@ -238,13 +256,14 @@ function refineSequence(
     readonly options?: readonly { readonly id: string; readonly label: string }[];
     readonly items?: readonly { readonly id: string; readonly label: string }[];
     readonly order?: readonly string[];
+    readonly stages?: readonly unknown[];
     readonly answerId?: string;
     readonly explanation?: string;
     readonly hints?: readonly string[];
   },
   ctx: z.RefinementCtx,
 ): void {
-  if (value.options !== undefined || value.answerId !== undefined) {
+  if (value.options !== undefined || value.answerId !== undefined || value.stages !== undefined) {
     ctx.addIssue({
       code: "custom",
       path: ["mechanic"],
@@ -286,6 +305,93 @@ function refineSequence(
   }
 }
 
+function refineStaged(
+  value: {
+    readonly prompt?: string;
+    readonly instructions?: string;
+    readonly options?: readonly unknown[];
+    readonly items?: readonly unknown[];
+    readonly order?: readonly string[];
+    readonly stages?: readonly {
+      readonly id: string;
+      readonly options: readonly { readonly id: string; readonly label: string }[];
+      readonly answerId: string;
+      readonly hint?: string;
+    }[];
+    readonly answerId?: string;
+    readonly explanation?: string;
+    readonly hints?: readonly string[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    value.options !== undefined ||
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
+    value.answerId !== undefined ||
+    value.hints !== undefined
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mechanic"],
+      message: "Staged content keeps each answer on its stage.",
+    });
+  }
+  if (value.prompt === undefined) {
+    ctx.addIssue({ code: "custom", path: ["prompt"], message: "Enter a question." });
+  }
+  if (value.explanation === undefined) {
+    ctx.addIssue({ code: "custom", path: ["explanation"], message: "Enter an explanation." });
+  }
+  const stages = value.stages ?? [];
+  if (stages.length < 3) {
+    ctx.addIssue({ code: "custom", path: ["stages"], message: "Enter at least three stages." });
+  }
+  const stageIds = stages.map((stage) => stage.id);
+  if (new Set(stageIds).size !== stageIds.length) {
+    ctx.addIssue({ code: "custom", path: ["stages"], message: "Stage ids must be unique." });
+  }
+  const optionIds: string[] = [];
+  for (const [index, stage] of stages.entries()) {
+    const ids = stage.options.map((option) => option.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["stages", index, "options"],
+        message: "Option ids must be unique.",
+      });
+    }
+    if (!ids.includes(stage.answerId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["stages", index, "answerId"],
+        message: "Choose a correct option.",
+      });
+    }
+    const correct = stage.options.find((option) => option.id === stage.answerId);
+    if (
+      correct !== undefined &&
+      stage.hint !== undefined &&
+      stage.hint.toLocaleLowerCase() === correct.label.toLocaleLowerCase()
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["stages", index, "hint"],
+        message: "A hint cannot reveal the answer.",
+      });
+    }
+    optionIds.push(...ids);
+  }
+  if (new Set(optionIds).size !== optionIds.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stages"],
+      message: "Option ids must be unique.",
+    });
+  }
+}
+
 function sameMembers(ids: readonly string[], order: readonly string[]): boolean {
   if (ids.length !== order.length || new Set(order).size !== order.length) {
     return false;
@@ -300,8 +406,18 @@ const choiceOptionSchema = z
   })
   .strict();
 
+const contentStageSchema = z
+  .object({
+    id: identifier,
+    prompt: z.string().trim().min(1).max(500),
+    options: z.array(choiceOptionSchema).min(2).max(6),
+    answerId: identifier,
+    hint: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+
 const playableContent = {
-  mechanic: z.union([z.literal("choice"), z.literal("sequence")]).optional(),
+  mechanic: z.union([z.literal("choice"), z.literal("sequence"), z.literal("staged")]).optional(),
   zone: z.enum(zoneSlugs),
   title: contentTitle,
   prompt: z.string().trim().min(1).max(500).optional(),
@@ -309,6 +425,7 @@ const playableContent = {
   options: z.array(choiceOptionSchema).max(8).optional(),
   items: z.array(choiceOptionSchema).max(8).optional(),
   order: z.array(identifier).max(8).optional(),
+  stages: z.array(contentStageSchema).max(8).optional(),
   answerId: identifier.optional(),
   explanation: z.string().trim().min(1).max(2000).optional(),
   hints: z.array(z.string().trim().min(1).max(200)).max(2).optional(),

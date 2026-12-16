@@ -486,3 +486,134 @@ test("sequence drafts reject a broken order and the public challenge hides that 
     growth.order,
   );
 });
+
+const transmission = {
+  mechanic: "staged" as const,
+  zone: "mystery" as const,
+  title: "The Final Transmission",
+  prompt:
+    "A damaged research station has sent a three-part emergency transmission. Solve each stage to reconstruct the message and restore communication.",
+  stages: [
+    {
+      id: "signal",
+      prompt: "Which signal is most likely to indicate that the station's power system is failing?",
+      options: [
+        { id: "steady", label: "A steady green status light." },
+        { id: "warnings", label: "Repeated red power warnings." },
+        { id: "temperature", label: "A normal temperature reading." },
+      ],
+      answerId: "warnings",
+      hint: "A failing power system repeats its alarm instead of showing a calm status.",
+    },
+    {
+      id: "connection",
+      prompt:
+        "The station's backup communication link is offline. What should the operator check first?",
+      options: [
+        { id: "supply", label: "The backup power supply." },
+        { id: "inventory", label: "The cafeteria inventory." },
+        { id: "paint", label: "The exterior paint condition." },
+      ],
+      answerId: "supply",
+      hint: "A backup link needs its own power before anything else on the station matters.",
+    },
+    {
+      id: "confirm",
+      prompt:
+        "The connection has been restored. What confirms that the message was successfully transmitted?",
+      options: [
+        { id: "acknowledgement", label: "A transmission acknowledgement." },
+        { id: "light", label: "A brighter room light." },
+        { id: "room", label: "A lower room temperature." },
+      ],
+      answerId: "acknowledgement",
+      hint: "The station answers a successful send with an acknowledgement.",
+    },
+  ],
+  explanation:
+    "Red power warnings show the station is losing power. The backup link comes back only after its power supply is checked. An acknowledgement is the proof that the emergency message left the station.",
+};
+
+test("staged drafts reject a broken stage list and the public challenge hides the answers", async () => {
+  const { service, adapters } = harness();
+  const manager = actor("author-1", "content_manager");
+  const reviewer = actor("review-1", "reviewer");
+  const chief = actor("super-1", "super_admin");
+  const operations = actor("ops-1", "operations_manager");
+  const short = await service.create(manager, {
+    ...transmission,
+    stages: transmission.stages.slice(0, 2),
+    idempotencyKey: "staged-short",
+  });
+  assert.equal(short.ok, false);
+  const duplicateStage = await service.create(manager, {
+    ...transmission,
+    stages: transmission.stages.map((stage) => ({ ...stage, id: "signal" })),
+    idempotencyKey: "staged-duplicate-stage",
+  });
+  assert.equal(duplicateStage.ok, false);
+  const duplicateOption = await service.create(manager, {
+    ...transmission,
+    stages: transmission.stages.map((stage) => ({
+      ...stage,
+      options: stage.options.map((option) => ({ ...option, id: "shared" })),
+      answerId: "shared",
+    })),
+    idempotencyKey: "staged-duplicate-option",
+  });
+  assert.equal(duplicateOption.ok, false);
+  const unknown = await service.create(manager, {
+    ...transmission,
+    stages: transmission.stages.map((stage, index) =>
+      index === 0 ? { ...stage, answerId: "missing" } : stage,
+    ),
+    idempotencyKey: "staged-unknown",
+  });
+  assert.equal(unknown.ok, false);
+  const withAnswer = await service.create(manager, {
+    ...transmission,
+    answerId: "warnings",
+    idempotencyKey: "staged-answer",
+  });
+  assert.equal(withAnswer.ok, false);
+  const created = await service.create(manager, {
+    ...transmission,
+    idempotencyKey: "staged-create",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) {
+    return;
+  }
+  assert.equal(created.data.version.stages?.[0]?.answerId, "warnings");
+  assert.equal((await service.submit(manager, created.data.version.id, { revision: 1 })).ok, true);
+  assert.equal(
+    (
+      await service.approve(reviewer, created.data.version.id, {
+        revision: 2,
+        reason: "The transmission is ready.",
+      })
+    ).ok,
+    true,
+  );
+  const published = await service.publish(chief, created.data.version.id, {
+    revision: 3,
+    idempotencyKey: "staged-publish",
+  });
+  assert.equal(published.ok, true);
+  const live = await adapters.catalogue.findPublished(created.data.version.id);
+  const encoded = JSON.stringify(live);
+  assert.equal(live?.staged?.prompt, transmission.prompt);
+  assert.equal(live?.staged?.stageCount, 3);
+  assert.equal(live?.staged?.hintCount, 2);
+  assert.equal(encoded.includes('"answerId"'), false);
+  assert.equal(encoded.includes("warnings"), false);
+  assert.equal(encoded.includes(transmission.explanation), false);
+  assert.equal(encoded.includes(transmission.stages[0]?.hint ?? ""), false);
+  const hidden = await service.get(operations, created.data.version.id);
+  assert.equal(hidden.ok && hidden.data.version.stages?.[0]?.answerId, undefined);
+  assert.equal(hidden.ok && hidden.data.version.explanation, undefined);
+  assert.equal(
+    hidden.ok && hidden.data.version.stages?.[0]?.prompt,
+    transmission.stages[0]?.prompt,
+  );
+});

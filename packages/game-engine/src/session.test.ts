@@ -113,6 +113,28 @@ test("scoring before a terminal phase is rejected", () => {
   assert.deepEqual(scoreSession(state, false), { ok: false, code: "invalid_transition" });
 });
 
+test("advancing a stage stays in progress and does not award points", () => {
+  const started = play("ranked", [{ type: "start" }]);
+  assert.equal(reduceChallengeSession(started, { type: "advance_stage" }).ok, true);
+  const missed = play("ranked", [
+    { type: "start" },
+    { type: "advance_stage" },
+    { type: "submit_answer", correct: false },
+  ]);
+  assert.equal(missed.phase, "incorrect");
+  assert.equal(missed.stageIndex, 1);
+  assert.equal(reduceChallengeSession(missed, { type: "advance_stage" }).ok, false);
+  const solved = playFrom(missed, [
+    { type: "retry" },
+    { type: "advance_stage" },
+    { type: "submit_answer", correct: true },
+  ]);
+  assert.equal(solved.phase, "solved");
+  assert.equal(solved.stageIndex, 2);
+  assert.equal(solved.incorrectCount, 1);
+  assert.equal("finalScore" in solved, false);
+});
+
 function playFrom(state: ChallengeSessionState, commands: readonly SessionCommand[]) {
   let current = state;
   for (const command of commands) {

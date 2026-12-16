@@ -35,18 +35,27 @@ interface ChoiceOption {
   label: string;
 }
 
+interface DraftStage {
+  id: string;
+  prompt: string;
+  options: ChoiceOption[];
+  answerId?: string;
+  hint?: string;
+}
+
 interface Version {
   id: string;
   version: number;
   zone: Zone;
   title: string;
   answerId?: string;
-  mechanic?: "choice" | "sequence";
+  mechanic?: "choice" | "sequence" | "staged";
   prompt?: string;
   instructions?: string;
   options?: ChoiceOption[];
   items?: ChoiceOption[];
   order?: string[];
+  stages?: DraftStage[];
   explanation?: string;
   hints?: string[];
   status: Status;
@@ -60,12 +69,13 @@ interface DraftFields {
   zone: Zone;
   title: string;
   answerId?: string;
-  mechanic?: "choice" | "sequence";
+  mechanic?: "choice" | "sequence" | "staged";
   prompt?: string;
   instructions?: string;
   options?: ChoiceOption[];
   items?: ChoiceOption[];
   order?: string[];
+  stages?: DraftStage[];
   explanation?: string;
   hints?: string[];
 }
@@ -406,6 +416,15 @@ function ContentDetail({
           ) : (
             <p>Private order: {version.order.join(", ")}</p>
           )
+        ) : version.mechanic === "staged" ? (
+          version.stages?.map((stage) => (
+            <p key={stage.id}>
+              {stage.prompt}{" "}
+              {stage.answerId === undefined || stage.answerId.length === 0
+                ? "This role cannot read the stored answer."
+                : `Private answer: ${stage.answerId}`}
+            </p>
+          ))
         ) : version.answerId === undefined ? (
           <p>This role cannot read the stored answer id.</p>
         ) : (
@@ -561,6 +580,14 @@ function draftInitial(version: Version): DraftFields {
           hints: version.hints,
         }
       : {}),
+    ...(version.mechanic === "staged"
+      ? {
+          mechanic: "staged" as const,
+          prompt: version.prompt,
+          stages: version.stages,
+          explanation: version.explanation,
+        }
+      : {}),
   };
 }
 
@@ -576,8 +603,12 @@ function DraftForm({
   onSubmit: (fields: DraftFields) => Promise<void>;
 }) {
   const [zone, setZone] = useState<Zone>(initial?.zone ?? "mystery");
-  const [mechanic, setMechanic] = useState<"token" | "choice" | "sequence">(
-    initial?.mechanic === "choice" || initial?.mechanic === "sequence" ? initial.mechanic : "token",
+  const [mechanic, setMechanic] = useState<"token" | "choice" | "sequence" | "staged">(
+    initial?.mechanic === "choice" ||
+      initial?.mechanic === "sequence" ||
+      initial?.mechanic === "staged"
+      ? initial.mechanic
+      : "token",
   );
   const [draftTitle, setDraftTitle] = useState(initial?.title ?? "");
   const [answerId, setAnswerId] = useState(initial?.answerId ?? "");
@@ -603,6 +634,15 @@ function DraftForm({
         ],
   );
   const [order, setOrder] = useState<string[]>(initial?.order ?? []);
+  const [stages, setStages] = useState<DraftStage[]>(
+    initial?.stages !== undefined && initial.stages.length >= 3
+      ? initial.stages.map((stage) => ({
+          ...stage,
+          hint: stage.hint ?? "",
+          options: stage.options.map((option) => ({ ...option })),
+        }))
+      : [blankStage(), blankStage(), blankStage()],
+  );
   return (
     <form
       className="studio-form"
@@ -611,6 +651,25 @@ function DraftForm({
         const hints = [hintOne.trim(), hintTwo.trim()].filter((hint) => hint.length > 0);
         if (mechanic === "token") {
           void onSubmit({ zone, title: draftTitle, answerId });
+          return;
+        }
+        if (mechanic === "staged") {
+          void onSubmit({
+            mechanic: "staged",
+            zone,
+            title: draftTitle,
+            prompt,
+            stages: stages.map((stage) => ({
+              id: stage.id,
+              prompt: stage.prompt,
+              options: stage.options,
+              answerId: stage.answerId,
+              ...(stage.hint !== undefined && stage.hint.trim().length > 0
+                ? { hint: stage.hint.trim() }
+                : {}),
+            })),
+            explanation,
+          });
           return;
         }
         if (mechanic === "sequence") {
@@ -646,12 +705,15 @@ function DraftForm({
           value={mechanic}
           onChange={(event) => {
             const value = event.target.value;
-            setMechanic(value === "choice" || value === "sequence" ? value : "token");
+            setMechanic(
+              value === "choice" || value === "sequence" || value === "staged" ? value : "token",
+            );
           }}
         >
           <option value="token">Answer id</option>
           <option value="choice">Multiple choice</option>
           <option value="sequence">Sequence ordering</option>
+          <option value="staged">Staged challenge</option>
         </select>
       </label>
       <label>
@@ -672,7 +734,147 @@ function DraftForm({
           required
         />
       </label>
-      {mechanic === "sequence" ? (
+      {mechanic === "staged" ? (
+        <>
+          <label>
+            Overall prompt
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} required />
+          </label>
+          {stages.map((stage, stageIndex) => (
+            <fieldset key={stageIndex}>
+              <legend>Stage {stageIndex + 1}</legend>
+              <label>
+                Stage id
+                <input
+                  value={stage.id}
+                  onChange={(event) =>
+                    updateStage(stageIndex, { ...stage, id: event.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Stage prompt
+                <textarea
+                  value={stage.prompt}
+                  onChange={(event) =>
+                    updateStage(stageIndex, { ...stage, prompt: event.target.value })
+                  }
+                  required
+                />
+              </label>
+              {stage.options.map((option, optionIndex) => (
+                <fieldset key={optionIndex}>
+                  <legend>Option {optionIndex + 1}</legend>
+                  <label>
+                    Option id
+                    <input
+                      value={option.id}
+                      onChange={(event) =>
+                        updateStageOption(stageIndex, optionIndex, {
+                          ...option,
+                          id: event.target.value,
+                        })
+                      }
+                      required
+                    />
+                  </label>
+                  <label>
+                    Label
+                    <input
+                      value={option.label}
+                      onChange={(event) =>
+                        updateStageOption(stageIndex, optionIndex, {
+                          ...option,
+                          label: event.target.value,
+                        })
+                      }
+                      required
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name={`${title}-stage-${String(stageIndex)}-correct`}
+                      checked={stage.answerId === option.id && option.id.length > 0}
+                      onChange={() => updateStage(stageIndex, { ...stage, answerId: option.id })}
+                    />
+                    Correct option
+                  </label>
+                  <button
+                    type="button"
+                    disabled={optionIndex === 0}
+                    onClick={() => moveStageOption(stageIndex, optionIndex, optionIndex - 1)}
+                  >
+                    Earlier
+                  </button>
+                  <button
+                    type="button"
+                    disabled={optionIndex === stage.options.length - 1}
+                    onClick={() => moveStageOption(stageIndex, optionIndex, optionIndex + 1)}
+                  >
+                    Later
+                  </button>
+                  {stage.options.length > 2 ? (
+                    <button
+                      type="button"
+                      onClick={() => removeStageOption(stageIndex, optionIndex)}
+                    >
+                      Remove option
+                    </button>
+                  ) : null}
+                </fieldset>
+              ))}
+              {stage.options.length < 6 ? (
+                <button type="button" onClick={() => addStageOption(stageIndex)}>
+                  Add option
+                </button>
+              ) : null}
+              <label>
+                Stage hint
+                <input
+                  value={stage.hint ?? ""}
+                  onChange={(event) =>
+                    updateStage(stageIndex, { ...stage, hint: event.target.value })
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                disabled={stageIndex === 0}
+                onClick={() => moveStage(stageIndex, stageIndex - 1)}
+              >
+                Earlier stage
+              </button>
+              <button
+                type="button"
+                disabled={stageIndex === stages.length - 1}
+                onClick={() => moveStage(stageIndex, stageIndex + 1)}
+              >
+                Later stage
+              </button>
+              {stages.length > 3 ? (
+                <button type="button" onClick={() => removeStage(stageIndex)}>
+                  Remove stage
+                </button>
+              ) : null}
+            </fieldset>
+          ))}
+          {stages.length < 8 ? (
+            <button type="button" onClick={() => setStages([...stages, blankStage()])}>
+              Add stage
+            </button>
+          ) : null}
+          <label>
+            Explanation
+            <textarea
+              value={explanation}
+              onChange={(event) => setExplanation(event.target.value)}
+              required
+            />
+          </label>
+        </>
+      ) : mechanic === "sequence" ? (
         <>
           <label>
             Prompt
@@ -864,6 +1066,76 @@ function DraftForm({
     }
   }
 
+  function updateStage(index: number, next: DraftStage): void {
+    setStages(stages.map((stage, stageIndex) => (stageIndex === index ? next : stage)));
+  }
+
+  function updateStageOption(stageIndex: number, optionIndex: number, next: ChoiceOption): void {
+    const stage = stages[stageIndex];
+    if (stage === undefined) {
+      return;
+    }
+    updateStage(stageIndex, {
+      ...stage,
+      options: stage.options.map((option, index) => (index === optionIndex ? next : option)),
+    });
+  }
+
+  function addStageOption(stageIndex: number): void {
+    const stage = stages[stageIndex];
+    if (stage === undefined || stage.options.length >= 6) {
+      return;
+    }
+    updateStage(stageIndex, { ...stage, options: [...stage.options, { id: "", label: "" }] });
+  }
+
+  function removeStageOption(stageIndex: number, optionIndex: number): void {
+    const stage = stages[stageIndex];
+    if (stage === undefined || stage.options.length <= 2) {
+      return;
+    }
+    const removed = stage.options[optionIndex];
+    updateStage(stageIndex, {
+      ...stage,
+      options: stage.options.filter((_, index) => index !== optionIndex),
+      ...(removed !== undefined && stage.answerId === removed.id ? { answerId: "" } : {}),
+    });
+  }
+
+  function moveStageOption(stageIndex: number, from: number, to: number): void {
+    const stage = stages[stageIndex];
+    if (stage === undefined || to < 0 || to >= stage.options.length) {
+      return;
+    }
+    const options = [...stage.options];
+    const [option] = options.splice(from, 1);
+    if (option === undefined) {
+      return;
+    }
+    options.splice(to, 0, option);
+    updateStage(stageIndex, { ...stage, options });
+  }
+
+  function moveStage(from: number, to: number): void {
+    if (to < 0 || to >= stages.length) {
+      return;
+    }
+    const next = [...stages];
+    const [stage] = next.splice(from, 1);
+    if (stage === undefined) {
+      return;
+    }
+    next.splice(to, 0, stage);
+    setStages(next);
+  }
+
+  function removeStage(index: number): void {
+    if (stages.length <= 3) {
+      return;
+    }
+    setStages(stages.filter((_, stageIndex) => stageIndex !== index));
+  }
+
   function movePrivateOrder(arranged: readonly string[], from: number, to: number): void {
     const next = [...arranged];
     const [itemId] = next.splice(from, 1);
@@ -873,6 +1145,19 @@ function DraftForm({
     next.splice(to, 0, itemId);
     setOrder(next);
   }
+}
+
+function blankStage(): DraftStage {
+  return {
+    id: "",
+    prompt: "",
+    options: [
+      { id: "", label: "" },
+      { id: "", label: "" },
+    ],
+    answerId: "",
+    hint: "",
+  };
 }
 
 function sequenceOrder(items: readonly ChoiceOption[], order: readonly string[]): string[] {

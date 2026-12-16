@@ -2,6 +2,7 @@ import type {
   AdminRole,
   AuditRecord,
   ContentReview,
+  ContentStage,
   ContentSummary,
   ContentVersion,
   PublishedChallenge,
@@ -52,7 +53,13 @@ export interface ContentViewer {
 }
 
 export interface ContentReadRecord {
-  readonly version: Omit<ContentVersion, "answerId"> & { readonly answerId?: string };
+  readonly version: Omit<ContentVersion, "answerId" | "stages"> & {
+    readonly answerId?: string;
+    readonly stages?: readonly (Omit<ContentStage, "answerId" | "hint"> & {
+      readonly answerId?: string;
+      readonly hint?: string;
+    })[];
+  };
   readonly revision: number;
 }
 
@@ -240,7 +247,7 @@ async function createDraft(
       version: 1,
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId ?? "sequence",
+      answerId: parsed.data.answerId ?? (parsed.data.mechanic === "staged" ? "staged" : "sequence"),
       status: "draft",
       authorId: actor.subject,
       createdAt: now.data,
@@ -307,7 +314,7 @@ async function saveDraft(
       ...stripPlayable(current.version),
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId ?? "sequence",
+      answerId: parsed.data.answerId ?? (parsed.data.mechanic === "staged" ? "staged" : "sequence"),
       updatedAt: now.data,
     },
     parsed.data,
@@ -489,7 +496,7 @@ async function openNextVersion(
       version: current.version.version + 1,
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId ?? "sequence",
+      answerId: parsed.data.answerId ?? (parsed.data.mechanic === "staged" ? "staged" : "sequence"),
       status: "draft",
       authorId: actor.subject,
       createdAt: now.data,
@@ -692,6 +699,7 @@ function presentRecord(actor: ContentActor, record: ContentRecord): ContentReadR
     explanation: _explanation,
     hints: _hints,
     order,
+    stages,
     ...version
   } = record.version;
   if (
@@ -702,6 +710,19 @@ function presentRecord(actor: ContentActor, record: ContentRecord): ContentReadR
     return {
       revision: record.revision,
       version: { ...version, items: publicSequenceItems(record.version.items, order) },
+    };
+  }
+  if (record.version.mechanic === "staged" && stages !== undefined) {
+    return {
+      revision: record.revision,
+      version: {
+        ...version,
+        stages: stages.map((stage) => ({
+          id: stage.id,
+          prompt: stage.prompt,
+          options: stage.options.map((option) => ({ id: option.id, label: option.label })),
+        })),
+      },
     };
   }
   return { revision: record.revision, version };
@@ -818,6 +839,9 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
   if (field === "order") {
     return "The correct order must include every item once.";
   }
+  if (field === "stages") {
+    return "Enter at least three stages.";
+  }
   if (field === "explanation") {
     return "Enter an explanation.";
   }
@@ -843,7 +867,7 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
 }
 
 interface PlayableDraft {
-  readonly mechanic?: "choice" | "sequence";
+  readonly mechanic?: "choice" | "sequence" | "staged";
   readonly zone: ContentVersion["zone"];
   readonly title: string;
   readonly prompt?: string;
@@ -851,6 +875,7 @@ interface PlayableDraft {
   readonly options?: ContentVersion["options"];
   readonly items?: ContentVersion["items"];
   readonly order?: readonly string[];
+  readonly stages?: ContentVersion["stages"];
   readonly answerId?: string;
   readonly explanation?: string;
   readonly hints?: readonly string[];
@@ -868,6 +893,16 @@ function playableHash(draft: PlayableDraft): PlayableDraft {
       order: draft.order,
       explanation: draft.explanation,
       hints: draft.hints ?? [],
+    };
+  }
+  if (draft.mechanic === "staged") {
+    return {
+      zone: draft.zone,
+      title: draft.title,
+      mechanic: "staged",
+      prompt: draft.prompt,
+      stages: draft.stages,
+      explanation: draft.explanation,
     };
   }
   return {
@@ -894,6 +929,7 @@ function stripPlayable(version: ContentVersion): ContentVersion {
     options: _options,
     items: _items,
     order: _order,
+    stages: _stages,
     explanation: _explanation,
     hints: _hints,
     ...rest
@@ -902,6 +938,27 @@ function stripPlayable(version: ContentVersion): ContentVersion {
 }
 
 function playableVersion(version: ContentVersion, draft: PlayableDraft): ContentVersion {
+  if (
+    draft.mechanic === "staged" &&
+    draft.prompt !== undefined &&
+    draft.stages !== undefined &&
+    draft.explanation !== undefined
+  ) {
+    return {
+      ...version,
+      answerId: "staged",
+      mechanic: "staged",
+      prompt: draft.prompt,
+      stages: draft.stages.map((stage) => ({
+        id: stage.id,
+        prompt: stage.prompt,
+        options: stage.options.map((option) => ({ id: option.id, label: option.label })),
+        answerId: stage.answerId,
+        ...(stage.hint !== undefined ? { hint: stage.hint } : {}),
+      })),
+      explanation: draft.explanation,
+    };
+  }
   if (
     draft.mechanic === "sequence" &&
     draft.prompt !== undefined &&
@@ -979,6 +1036,23 @@ function publishedChallenge(version: ContentVersion): PublishedChallenge {
           label: item.label,
         })),
         hintCount: version.hints?.length ?? 0,
+      },
+    };
+  }
+  if (
+    version.mechanic === "staged" &&
+    version.prompt !== undefined &&
+    version.stages !== undefined &&
+    version.stages.length >= 3
+  ) {
+    const hintCount = version.stages.filter((stage) => stage.hint !== undefined).length;
+    return {
+      ...challenge,
+      staged: {
+        mechanic: "staged",
+        prompt: version.prompt,
+        stageCount: version.stages.length,
+        hintCount: Math.min(2, hintCount),
       },
     };
   }

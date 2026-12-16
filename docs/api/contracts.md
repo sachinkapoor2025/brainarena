@@ -15,6 +15,7 @@ Bearer and guest credentials are separate. A failed bearer token is not retried 
 | `GET /guest-sessions/current/progress` | Read the guest profile and server-owned progress for the presented credential. |
 | `GET /challenges/:challengeId` | Read a published challenge. The answer key is not included. |
 | `POST /challenge-sessions` | Start a ranked, replay, or practice session. |
+| `GET /challenge-sessions/:sessionId` | Read the owned session, including the current staged challenge stage. |
 | `POST /challenge-sessions/:sessionId/answers` | Submit an answer. A miss is recorded and the session stays open. |
 | `POST /challenge-sessions/:sessionId/hints` | Use one hint, with a limit of two. |
 | `POST /challenge-sessions/:sessionId/reveal` | Reveal the solution for zero points. |
@@ -217,7 +218,7 @@ Zone counts and zone points already stored for the player stay in place. The gue
 | --- | --- |
 | Read challenge | `GET /challenges/:challengeId` |
 | Auth | `guest_or_player` |
-| Response | `PublishedChallenge`. A choice challenge also includes the question, public option ids and labels, and a hint count. A sequence challenge includes the prompt, public item ids and labels in an order that is not the answer, optional instructions, and a hint count. The correct option id, the correct sequence, hint text, and explanation are not in this response. |
+| Response | `PublishedChallenge`. A choice challenge also includes the question, public option ids and labels, and a hint count. A sequence challenge includes the prompt, public item ids and labels in an order that is not the answer, optional instructions, and a hint count. A staged challenge includes the overall prompt, the stage count, and a hint count. The correct option id, the correct sequence, stage answers, hint text, and explanation are not in this response. |
 | Service | `challenge-attempt-service`. The answer key stays on the catalogue adapter. |
 
 |  |  |
@@ -239,7 +240,7 @@ Zone counts and zone points already stored for the player stay in place. The gue
 | Auth | `session_owner` |
 | Idempotency | Required on each |
 | Bodies | Answer uses `answerSubmissionSchema`. Hint, reveal, and complete use `idempotencySchema`. |
-| Rules | The server decides correctness, hint count, and the award. Client `finalScore`, `score`, `rankedAward`, and `correct` fail validation. A choice answer must be one of the published option ids. A sequence answer is an array of item ids that includes every published item once. The third hint is `hint_limit`. A second ranked award is `duplicate_award`. Reveal, replay, and practice award 0. Hint text and the explanation are returned only after the player uses a hint, reveals, or completes. |
+| Rules | The server decides correctness, hint count, stage index, and the award. Client `finalScore`, `score`, `rankedAward`, `correct`, and `stageIndex` fail validation. A choice answer must be one of the published option ids. A sequence answer is an array of item ids that includes every published item once. A staged answer is the option id for the server's current stage. A correct stage advances that index. The last correct stage solves the challenge. An unknown option, a future stage, or a completed stage is rejected without a miss. The current stage hint is the only hint text returned. The third hint is `hint_limit`. A second ranked award is `duplicate_award`. Reveal, replay, and practice award 0. Hint text and the explanation are returned only after the player uses a hint, reveals, or completes. |
 | Response | The updated session. Completion of a ranked solve also returns a `ScoreAward` that must satisfy `scoreAwardSchema`. |
 | Service | `challenge-attempt-service`, using `@brainarena/game-engine` |
 

@@ -670,6 +670,19 @@ async function route(
   if (method === "POST" && path === "/challenge-sessions") {
     return startSession(request, attempts, players, verifier, deviceSessions);
   }
+  const sessionRead = path.match(/^\/challenge-sessions\/([A-Za-z0-9_-]{1,80})$/);
+  if (method === "GET" && sessionRead !== null) {
+    const sessionId = sessionRead[1];
+    if (sessionId === undefined) {
+      return invalid();
+    }
+    const actor = await requireActor(request, players, verifier, deviceSessions);
+    if (!actor.ok) {
+      return { status: statusForError(actor.code), result: actor };
+    }
+    const loaded = await attempts.get(actor.data, sessionId);
+    return { status: loaded.ok ? 200 : statusForError(loaded.code), result: loaded };
+  }
   const action = path.match(
     /^\/challenge-sessions\/([A-Za-z0-9_-]{1,80})\/(answers|hints|reveal|complete)$/,
   );

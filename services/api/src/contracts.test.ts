@@ -90,6 +90,7 @@ const implementedContracts = new Set([
   "notifications_update",
   "challenge_get",
   "session_create",
+  "session_get",
   "answer_submit",
   "hint_use",
   "solution_reveal",
@@ -113,7 +114,7 @@ const implementedContracts = new Set([
 ]);
 
 test("player contracts match the routes that have handlers", () => {
-  assert.equal(playerApiContracts.length, 42);
+  assert.equal(playerApiContracts.length, 43);
   assert.equal(
     playerApiContracts.every(
       (contract) => contract.implemented === implementedContracts.has(contract.id),

@@ -74,6 +74,22 @@ export interface CatalogueSequence {
   readonly hintCount: number;
 }
 
+export interface CatalogueStaged {
+  readonly mechanic: "staged";
+  readonly prompt: string;
+  readonly stageCount: number;
+  readonly hintCount: number;
+}
+
+export interface PlayableStageView {
+  readonly index: number;
+  readonly count: number;
+  readonly id: string;
+  readonly prompt: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+  readonly hintAvailable: boolean;
+}
+
 export interface CatalogueChallenge {
   readonly id: string;
   readonly zone: string;
@@ -81,6 +97,7 @@ export interface CatalogueChallenge {
   readonly title: string;
   readonly choice?: CatalogueChoice;
   readonly sequence?: CatalogueSequence;
+  readonly staged?: CatalogueStaged;
 }
 
 export type ChallengePlayMode = "ranked" | "replay" | "practice";
@@ -88,11 +105,19 @@ export type ChallengePlayMode = "ranked" | "replay" | "practice";
 export interface ChallengeAttemptView {
   readonly sessionId: string;
   readonly phase: string;
+  readonly mode: ChallengePlayMode | null;
   readonly incorrectCount: number;
   readonly hintsUsed: number;
   readonly points: number | null;
   readonly hintText: string | null;
   readonly explanation: string | null;
+  readonly stage: PlayableStageView | null;
+}
+
+export interface OpenAttemptStore {
+  read(challengeId: string): string | null;
+  write(challengeId: string, sessionId: string): void;
+  clear(challengeId: string): void;
 }
 
 export function createMemoryGuestSessionStore(): GuestSessionStore {
@@ -104,6 +129,19 @@ export function createMemoryGuestSessionStore(): GuestSessionStore {
     },
     clear() {
       session = null;
+    },
+  };
+}
+
+export function createMemoryOpenAttemptStore(): OpenAttemptStore {
+  const sessions = new Map<string, string>();
+  return {
+    read: (challengeId) => sessions.get(challengeId) ?? null,
+    write(challengeId, sessionId) {
+      sessions.set(challengeId, sessionId);
+    },
+    clear(challengeId) {
+      sessions.delete(challengeId);
     },
   };
 }
@@ -254,6 +292,10 @@ export interface PlayerAuthClient {
   useChallengeHint(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   revealChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   completeChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  readChallengeSession(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  rememberOpenAttempt(challengeId: string, sessionId: string): void;
+  readOpenAttempt(challengeId: string): string | null;
+  clearOpenAttempt(challengeId: string): void;
   mergeGuest(): Promise<PlayerAuthResult<GuestMergeData>>;
   registerPushDevice(input: {
     readonly platform: "android" | "ios" | "web";
@@ -272,6 +314,7 @@ export function createPlayerAuthClient(
   fetchImpl: typeof fetch = fetch,
   store: GuestSessionStore = createMemoryGuestSessionStore(),
   accountStore: AccountSessionStore = createMemoryAccountSessionStore(),
+  openAttempts: OpenAttemptStore = createMemoryOpenAttemptStore(),
 ): PlayerAuthClient {
   let token: string | null = accountStore.read();
   let credential: string | null = null;
@@ -716,6 +759,24 @@ export function createPlayerAuthClient(
         "The completion result could not be read.",
       );
     },
+    readChallengeSession(sessionId) {
+      return withActor(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}`,
+        null,
+        { method: "GET" },
+        readAttemptView,
+        "The challenge session could not be read.",
+      );
+    },
+    rememberOpenAttempt(challengeId, sessionId) {
+      openAttempts.write(challengeId, sessionId);
+    },
+    readOpenAttempt(challengeId) {
+      return openAttempts.read(challengeId);
+    },
+    clearOpenAttempt(challengeId) {
+      openAttempts.clear(challengeId);
+    },
     async mergeGuest() {
       if (token === null) {
         mergeResult = missingToken();
@@ -949,7 +1010,8 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
   ) {
     return null;
   }
-  if ("choice" in value && "sequence" in value) {
+  const mechanics = ["choice", "sequence", "staged"].filter((key) => key in value);
+  if (mechanics.length > 1) {
     return null;
   }
   if ("sequence" in value) {
@@ -959,6 +1021,13 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
     }
     return { id, zone, version, title, sequence };
   }
+  if ("staged" in value) {
+    const staged = readCatalogueStaged(value["staged"]);
+    if (staged === null) {
+      return null;
+    }
+    return { id, zone, version, title, staged };
+  }
   if (!("choice" in value)) {
     return { id, zone, version, title };
   }
@@ -967,6 +1036,41 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
     return null;
   }
   return { id, zone, version, title, choice };
+}
+
+function readCatalogueStaged(value: unknown): CatalogueStaged | null {
+  if (!isRecord(value) || value["mechanic"] !== "staged") {
+    return null;
+  }
+  if (
+    "stages" in value ||
+    "options" in value ||
+    "answerId" in value ||
+    "explanation" in value ||
+    "hints" in value ||
+    "order" in value
+  ) {
+    return null;
+  }
+  const prompt = value["prompt"];
+  const stageCount = value["stageCount"];
+  const hintCount = value["hintCount"];
+  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 500) {
+    return null;
+  }
+  if (
+    typeof stageCount !== "number" ||
+    !Number.isInteger(stageCount) ||
+    stageCount < 3 ||
+    stageCount > 8 ||
+    typeof hintCount !== "number" ||
+    !Number.isInteger(hintCount) ||
+    hintCount < 0 ||
+    hintCount > 2
+  ) {
+    return null;
+  }
+  return { mechanic: "staged", prompt, stageCount, hintCount };
 }
 
 function readCatalogueSequence(value: unknown): CatalogueSequence | null {
@@ -1097,12 +1201,30 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
   const hintsUsed = readHintsUsed(session["hintsUsed"]);
   const hintText = readOptionalText(value["hintText"]);
   const explanation = readOptionalText(value["explanation"]);
-  if (hintsUsed === null || hintText === undefined || explanation === undefined) {
+  const stage = readPlayableStage(value["stage"]);
+  const mode = readPlayMode(session["mode"]);
+  if (
+    hintsUsed === null ||
+    hintText === undefined ||
+    explanation === undefined ||
+    stage === undefined ||
+    mode === undefined
+  ) {
     return null;
   }
   const award = value["award"];
   if (award === null) {
-    return { sessionId, phase, incorrectCount, hintsUsed, points: null, hintText, explanation };
+    return {
+      sessionId,
+      phase,
+      mode,
+      incorrectCount,
+      hintsUsed,
+      points: null,
+      hintText,
+      explanation,
+      stage,
+    };
   }
   if (!isRecord(award)) {
     return null;
@@ -1111,7 +1233,67 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
   if (typeof points !== "number" || !Number.isInteger(points) || points < 0) {
     return null;
   }
-  return { sessionId, phase, incorrectCount, hintsUsed, points, hintText, explanation };
+  return {
+    sessionId,
+    phase,
+    mode,
+    incorrectCount,
+    hintsUsed,
+    points,
+    hintText,
+    explanation,
+    stage,
+  };
+}
+
+function readPlayMode(value: unknown): ChallengePlayMode | null | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (value === "ranked" || value === "replay" || value === "practice") {
+    return value;
+  }
+  return undefined;
+}
+
+function readPlayableStage(value: unknown): PlayableStageView | null | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  if ("answerId" in value || "hint" in value || "explanation" in value) {
+    return undefined;
+  }
+  const index = value["index"];
+  const count = value["count"];
+  const id = value["id"];
+  const prompt = value["prompt"];
+  const hintAvailable = value["hintAvailable"];
+  const options = value["options"];
+  if (
+    typeof index !== "number" ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    typeof count !== "number" ||
+    !Number.isInteger(count) ||
+    count < 3 ||
+    index >= count ||
+    typeof id !== "string" ||
+    id.length === 0 ||
+    typeof prompt !== "string" ||
+    prompt.length === 0 ||
+    typeof hintAvailable !== "boolean" ||
+    !Array.isArray(options)
+  ) {
+    return undefined;
+  }
+  const parsed = readLabeledItems(options);
+  if (parsed === null || parsed.length < 2) {
+    return undefined;
+  }
+  return { index, count, id, prompt, options: parsed, hintAvailable };
 }
 
 function readOptionalText(value: unknown): string | null | undefined {
