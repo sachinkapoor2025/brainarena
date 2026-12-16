@@ -64,7 +64,7 @@ PROD uses the same command with `--stack-name brainarena-prod` and `Stage=prod`.
 - The stack name and stack id match the job target.
 - The stage is the job stage, and both worker flags are `false`.
 - Provider parameters stay empty. Masked values are not printed.
-- Every change is an add or a modify of a resource type already in the DEV stack: API Gateway HTTP API and stage, CloudWatch alarms and dashboard, Cognito user pool and client, DynamoDB table, IAM managed policy and role, Lambda function, permission, and event source mapping, log group, and SQS queue.
+- Every change is an add or a modify of a resource type already used by this application: API Gateway HTTP API and stage, CloudFront distribution, function, and origin access control, CloudWatch alarms and dashboard, Cognito user pool and client, DynamoDB table, IAM managed policy and role, Lambda function, permission, and event source mapping, log group, S3 bucket and bucket policy, and SQS queue.
 - Nothing is deleted or replaced.
 - A DEV change set does not name `brainarena-prod`, and a PROD change set does not name `brainarena-dev`.
 

@@ -3,6 +3,9 @@ import fs from "node:fs";
 const allowedTypes = new Set([
   "AWS::ApiGatewayV2::Api",
   "AWS::ApiGatewayV2::Stage",
+  "AWS::CloudFront::Distribution",
+  "AWS::CloudFront::Function",
+  "AWS::CloudFront::OriginAccessControl",
   "AWS::CloudWatch::Alarm",
   "AWS::CloudWatch::Dashboard",
   "AWS::Cognito::UserPool",
@@ -14,6 +17,8 @@ const allowedTypes = new Set([
   "AWS::Lambda::Function",
   "AWS::Lambda::Permission",
   "AWS::Logs::LogGroup",
+  "AWS::S3::Bucket",
+  "AWS::S3::BucketPolicy",
   "AWS::SQS::Queue",
 ]);
 
@@ -163,10 +168,19 @@ function selfTest() {
   if (inspectChangeSet(otherStage, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
     throw new Error("A PROD resource was accepted in a DEV change set.");
   }
-  const bucket = structuredClone(safe);
-  bucket.Changes[0].ResourceChange.ResourceType = "AWS::S3::Bucket";
-  bucket.Changes[0].ResourceChange.PhysicalResourceId = "brainarena-dev-extra";
-  if (inspectChangeSet(bucket, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
+  const media = structuredClone(safe);
+  media.Changes[0].ResourceChange.Action = "Add";
+  media.Changes[0].ResourceChange.LogicalResourceId = "MediaBucket";
+  media.Changes[0].ResourceChange.ResourceType = "AWS::S3::Bucket";
+  media.Changes[0].ResourceChange.Replacement = "False";
+  media.Changes[0].ResourceChange.PhysicalResourceId = "brainarena-dev-media";
+  if (inspectChangeSet(media, { stackName: "brainarena-dev", stage: "dev" }).length !== 0) {
+    throw new Error("The private media bucket was rejected.");
+  }
+  const instance = structuredClone(safe);
+  instance.Changes[0].ResourceChange.ResourceType = "AWS::EC2::Instance";
+  instance.Changes[0].ResourceChange.PhysicalResourceId = "brainarena-dev-extra";
+  if (inspectChangeSet(instance, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
     throw new Error("An unexpected service type was accepted.");
   }
   const enabled = structuredClone(safe);
