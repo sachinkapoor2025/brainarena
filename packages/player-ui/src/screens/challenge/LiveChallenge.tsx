@@ -6,6 +6,9 @@ import { Button } from "../../components/Button";
 import { FeedbackState } from "../../components/FeedbackState";
 import { TextField } from "../../components/TextField";
 import { TypeText } from "../../components/TypeText";
+import { findPlayableGame } from "./lantern-code";
+import { readPlaySnapshot, type PlaySnapshot } from "./play-progress";
+import { PuzzlePlay } from "./PuzzlePlay";
 
 export function LiveChallenge({
   challengeId,
@@ -21,8 +24,7 @@ export function LiveChallenge({
   const [answer, setAnswer] = useState("");
   const [phase, setPhase] = useState<string | null>(null);
   const [awarded, setAwarded] = useState<number | null>(null);
-  const [seasonPoints, setSeasonPoints] = useState<number | null>(null);
-  const [completed, setCompleted] = useState(false);
+  const [snapshot, setSnapshot] = useState<PlaySnapshot | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
@@ -36,15 +38,14 @@ export function LiveChallenge({
       setBusy(false);
       return;
     }
-    const progress = await auth.readGuestProgress();
+    const progress = await readPlaySnapshot(auth, challengeId);
     if (!progress.ok) {
       setError(progress.message);
       setBusy(false);
       return;
     }
     setTitle(published.data.title);
-    setSeasonPoints(progress.data.progress.seasonPoints);
-    setCompleted(progress.data.progress.completedChallengeIds.includes(challengeId));
+    setSnapshot(progress.data);
     setBusy(false);
   }, [auth, challengeId]);
 
@@ -97,23 +98,21 @@ export function LiveChallenge({
     if (!finished.ok) {
       setBusy(false);
       setError(finished.message);
-      const progress = await auth.readGuestProgress();
+      const progress = await readPlaySnapshot(auth, challengeId);
       if (progress.ok) {
-        setSeasonPoints(progress.data.progress.seasonPoints);
-        setCompleted(progress.data.progress.completedChallengeIds.includes(challengeId));
+        setSnapshot(progress.data);
       }
       return;
     }
     setPhase(finished.data.phase);
     setAwarded(finished.data.points);
-    const progress = await auth.readGuestProgress();
+    const progress = await readPlaySnapshot(auth, challengeId);
     setBusy(false);
     if (!progress.ok) {
       setError(progress.message);
       return;
     }
-    setSeasonPoints(progress.data.progress.seasonPoints);
-    setCompleted(progress.data.progress.completedChallengeIds.includes(challengeId));
+    setSnapshot(progress.data);
     setNotice("The server calculated these points.");
   }
 
@@ -140,8 +139,21 @@ export function LiveChallenge({
       />
     );
   }
+  const game = findPlayableGame(title ?? "");
+  if (game !== null && snapshot !== null) {
+    return (
+      <PuzzlePlay
+        key={challengeId}
+        challengeId={challengeId}
+        auth={auth}
+        game={game}
+        initial={snapshot}
+        onNavigate={onNavigate}
+      />
+    );
+  }
   const solved = phase === "solved";
-  const finished = phase === "completed" || completed;
+  const finished = phase === "completed" || snapshot?.completed === true;
   return (
     <View style={{ gap: spacing.lg, maxWidth: "100%" }}>
       <TypeText role="labelSm" uppercase color={colors.primary}>
@@ -156,9 +168,9 @@ export function LiveChallenge({
             {awarded === null ? "Completed" : `Awarded points ${String(awarded)}`}
           </TypeText>
           <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
-            {seasonPoints === null
-              ? "Season points are loading."
-              : `Season points ${String(seasonPoints)}`}
+            {snapshot === null || snapshot.points === null
+              ? "Points are loading."
+              : `${snapshot.label} ${String(snapshot.points)}`}
           </TypeText>
           <TypeText role="bodyMd" color={colors.onSurfaceVariant}>
             {challengeId}

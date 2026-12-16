@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  createMemoryAccountSessionStore,
   createMemoryGuestSessionStore,
   createPlayerAuthClient,
   guestProgressSummary,
@@ -280,6 +281,109 @@ test("guest challenge calls use the server award and never send a score", async 
   assert.equal(rejected.ok, false);
 });
 
+test("signed-in play uses the bearer, and replay does not send a score", async () => {
+  const calls: Recorded[] = [];
+  const accounts = createMemoryAccountSessionStore();
+  const client = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    script(calls, [
+      json({
+        ok: true,
+        data: { accessToken: "player-token", expiresIn: 3600, tokenType: "Bearer" },
+      }),
+      json(
+        {
+          ok: true,
+          data: { session: sessionBody("attempt-1", "in_progress", 0, 0), award: null },
+        },
+        201,
+      ),
+      json({
+        ok: true,
+        data: { session: sessionBody("attempt-1", "in_progress", 0, 1), award: null },
+      }),
+      json({
+        ok: true,
+        data: { session: sessionBody("attempt-1", "in_progress", 1, 1), award: null },
+      }),
+      json({
+        ok: true,
+        data: { session: sessionBody("attempt-1", "solved", 1, 1), award: null },
+      }),
+      json({
+        ok: true,
+        data: {
+          session: sessionBody("attempt-1", "completed", 1, 1),
+          award: { finalScore: 80, eligible: true },
+        },
+      }),
+      json(
+        {
+          ok: true,
+          data: { session: sessionBody("attempt-2", "in_progress", 0, 0), award: null },
+        },
+        201,
+      ),
+      json({
+        ok: true,
+        data: {
+          session: sessionBody("attempt-2", "revealed", 0, 0),
+          award: { finalScore: 0, eligible: false },
+        },
+      }),
+    ]),
+    createMemoryGuestSessionStore(),
+    accounts,
+  );
+  const signedIn = await client.signIn({
+    email: "player@example.com",
+    password: "password-password",
+  });
+  assert.equal(signedIn.ok, true);
+  const started = await client.startChallenge("content_lantern");
+  assert.equal(started.ok && started.data.hintsUsed, 0);
+  const hinted = await client.useChallengeHint("attempt-1");
+  assert.equal(hinted.ok && hinted.data.hintsUsed, 1);
+  const missed = await client.submitChallengeAnswer("attempt-1", "south");
+  assert.equal(missed.ok && missed.data.phase, "in_progress");
+  assert.equal(missed.ok && missed.data.incorrectCount, 1);
+  const solved = await client.submitChallengeAnswer("attempt-1", "north");
+  assert.equal(solved.ok && solved.data.phase, "solved");
+  const completed = await client.completeChallenge("attempt-1");
+  assert.equal(completed.ok && completed.data.points, 80);
+  const replay = await client.startChallenge("content_lantern", "replay");
+  assert.equal(replay.ok && replay.data.sessionId, "attempt-2");
+  const revealed = await client.revealChallenge("attempt-2");
+  assert.equal(revealed.ok && revealed.data.phase, "revealed");
+  assert.equal(revealed.ok && revealed.data.points, 0);
+  const playCalls = calls.filter((call) => call.url.includes("/challenge-sessions"));
+  assert.equal(
+    playCalls.every((call) => call.authorization === "Bearer player-token"),
+    true,
+  );
+  assert.equal(
+    playCalls.some((call) => call.authorization?.startsWith("Guest ") === true),
+    false,
+  );
+  assert.equal(
+    playCalls.some((call) => /finalScore|score|points/.test(call.body)),
+    false,
+  );
+  const replayCall = playCalls.find((call) => call.body.includes("replay"));
+  assert.equal(JSON.parse(replayCall?.body ?? "{}").mode, "replay");
+  const hintCall = playCalls.find((call) => call.url.endsWith("/hints"));
+  const hintBody = JSON.parse(hintCall?.body ?? "{}") as Record<string, unknown>;
+  assert.deepEqual(Object.keys(hintBody), ["idempotencyKey"]);
+  assert.equal(hintBody["idempotencyKey"], hintCall?.headers["idempotency-key"]);
+  const restored = createPlayerAuthClient(
+    "http://127.0.0.1:9",
+    script(calls, []),
+    createMemoryGuestSessionStore(),
+    accounts,
+  );
+  assert.equal(restored.accessToken(), "player-token");
+});
+
 interface Recorded {
   url: string;
   method: string;
@@ -340,8 +444,8 @@ function record(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetc
   };
 }
 
-function sessionBody(id: string, phase: string, incorrectCount: number) {
-  return { id, phase, incorrectCount };
+function sessionBody(id: string, phase: string, incorrectCount: number, hintsUsed = 0) {
+  return { id, phase, incorrectCount, hintsUsed };
 }
 
 function json(body: unknown, status = 200): Response {

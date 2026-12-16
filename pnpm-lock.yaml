@@ -391,6 +391,9 @@ importers:
 
   packages/player-ui:
     dependencies:
+      '@brainarena/game-engine':
+        specifier: workspace:*
+        version: link:../game-engine
       '@brainarena/shared-types':
         specifier: workspace:*
         version: link:../shared-types

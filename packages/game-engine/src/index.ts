@@ -31,6 +31,7 @@ export {
   reduceChallengeSession,
   scoreSession,
 } from "./session.js";
+export { createStageBoard, reduceStageBoard } from "./stages.js";
 export type {
   ChallengeSessionPhase,
   ChallengeSessionState,
@@ -38,3 +39,4 @@ export type {
   SessionMode,
   SessionResult,
 } from "./session.js";
+export type { StageBoardCommand, StageBoardResult, StageBoardState, StageSpec } from "./stages.js";

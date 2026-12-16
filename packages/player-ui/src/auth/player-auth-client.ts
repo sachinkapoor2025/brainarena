@@ -66,10 +66,13 @@ export interface CatalogueChallenge {
   readonly title: string;
 }
 
+export type ChallengePlayMode = "ranked" | "replay" | "practice";
+
 export interface ChallengeAttemptView {
   readonly sessionId: string;
   readonly phase: string;
   readonly incorrectCount: number;
+  readonly hintsUsed: number;
   readonly points: number | null;
 }
 
@@ -212,11 +215,16 @@ export interface PlayerAuthClient {
   readAccountProgress(): Promise<PlayerAuthResult<AccountProgressData>>;
   listPublishedChallenges(zone: string): Promise<PlayerAuthResult<readonly CatalogueChallenge[]>>;
   readPublishedChallenge(challengeId: string): Promise<PlayerAuthResult<CatalogueChallenge>>;
-  startChallenge(challengeId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  startChallenge(
+    challengeId: string,
+    mode?: ChallengePlayMode,
+  ): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   submitChallengeAnswer(
     sessionId: string,
     answerId: string,
   ): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  useChallengeHint(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  revealChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   completeChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   mergeGuest(): Promise<PlayerAuthResult<GuestMergeData>>;
   registerPushDevice(input: {
@@ -436,6 +444,30 @@ export function createPlayerAuthClient(
     return { ok: true, data: parsed };
   }
 
+  async function withActor<T>(
+    path: string,
+    body: unknown,
+    options: {
+      readonly method?: "GET" | "POST";
+      readonly headers?: Readonly<Record<string, string>>;
+    },
+    parse: (value: unknown) => T | null,
+    invalidMessage: string,
+  ): Promise<PlayerAuthResult<T>> {
+    if (token !== null) {
+      const result = await send<unknown>(fetchImpl, root, path, body, token, options);
+      if (!result.ok) {
+        return dropAccount(result);
+      }
+      const parsed = parse(result.data);
+      if (parsed === null) {
+        return { ok: false, status: 200, code: "unavailable", message: invalidMessage };
+      }
+      return { ok: true, data: parsed };
+    }
+    return withGuest(path, body, options, parse, invalidMessage);
+  }
+
   return {
     accessToken() {
       return token;
@@ -596,11 +628,11 @@ export function createPlayerAuthClient(
         "The published challenge could not be read.",
       );
     },
-    startChallenge(challengeId) {
+    startChallenge(challengeId, mode = "ranked") {
       const key = newKey("attempt");
-      return withGuest(
+      return withActor(
         "/challenge-sessions",
-        { challengeId, mode: "ranked" },
+        { challengeId, mode },
         { headers: { "idempotency-key": key } },
         readAttemptView,
         "The challenge session could not be read.",
@@ -608,7 +640,7 @@ export function createPlayerAuthClient(
     },
     submitChallengeAnswer(sessionId, answerId) {
       const key = newKey("answer");
-      return withGuest(
+      return withActor(
         `/challenge-sessions/${encodeURIComponent(sessionId)}/answers`,
         { answerId, idempotencyKey: key },
         { headers: { "idempotency-key": key } },
@@ -616,9 +648,29 @@ export function createPlayerAuthClient(
         "The answer result could not be read.",
       );
     },
+    useChallengeHint(sessionId) {
+      const key = newKey("hint");
+      return withActor(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}/hints`,
+        { idempotencyKey: key },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The hint result could not be read.",
+      );
+    },
+    revealChallenge(sessionId) {
+      const key = newKey("reveal");
+      return withActor(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}/reveal`,
+        { idempotencyKey: key },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The reveal result could not be read.",
+      );
+    },
     completeChallenge(sessionId) {
       const key = newKey("complete");
-      return withGuest(
+      return withActor(
         `/challenge-sessions/${encodeURIComponent(sessionId)}/complete`,
         { idempotencyKey: key },
         { headers: { "idempotency-key": key } },
@@ -879,9 +931,13 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
   ) {
     return null;
   }
+  const hintsUsed = readHintsUsed(session["hintsUsed"]);
+  if (hintsUsed === null) {
+    return null;
+  }
   const award = value["award"];
   if (award === null) {
-    return { sessionId, phase, incorrectCount, points: null };
+    return { sessionId, phase, incorrectCount, hintsUsed, points: null };
   }
   if (!isRecord(award)) {
     return null;
@@ -890,7 +946,17 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
   if (typeof points !== "number" || !Number.isInteger(points) || points < 0) {
     return null;
   }
-  return { sessionId, phase, incorrectCount, points };
+  return { sessionId, phase, incorrectCount, hintsUsed, points };
+}
+
+function readHintsUsed(value: unknown): number | null {
+  if (value === undefined) {
+    return 0;
+  }
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    return null;
+  }
+  return value;
 }
 
 function isSuccess<T>(value: unknown): value is { ok: true; data: T } {
