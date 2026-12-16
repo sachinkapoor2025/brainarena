@@ -72,7 +72,7 @@ export function LeaderboardScreen({
         }}
       >
         <TypeText role="labelSm" uppercase color={colors.primary}>
-          Not configured
+          No ranking yet
         </TypeText>
         <TypeText role="bodyMd">No players are listed.</TypeText>
       </View>

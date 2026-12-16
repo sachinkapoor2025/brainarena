@@ -418,7 +418,7 @@ export function GuestEntryScreen({
       </View>
       <Quirk pose="welcome" placement="inline" size={96} accessibilityLabel="Quirk mascot" />
       {arrangement === "tabs" && phoneEntryTab(selected) !== "forgot" ? (
-        <PhoneTabs selected={selected} onNavigate={onNavigate} />
+        <PhoneTabs selected={selected} onNavigate={onNavigate} includeErrors={auth === undefined} />
       ) : null}
       <View
         style={{
@@ -519,7 +519,10 @@ export function GuestEntryScreen({
           </Section>
         ) : null}
         {show("register") ? (
-          <Section title="Create Account" eyebrow="No social SSO">
+          <Section
+            title="Create Account"
+            eyebrow={auth === undefined ? "No social SSO" : "Email and password"}
+          >
             {auth === undefined ? null : (
               <TextField
                 label="Display Name"
@@ -703,7 +706,7 @@ export function GuestEntryScreen({
             </Button>
           </Section>
         ) : null}
-        {show("errors") ? <ErrorStates /> : null}
+        {show("errors") && auth === undefined ? <ErrorStates /> : null}
       </View>
     </View>
   );
@@ -741,16 +744,19 @@ function AuthStatus({ notice, tone }: { notice: string | null; tone: NoticeTone 
 function PhoneTabs({
   selected,
   onNavigate,
+  includeErrors,
 }: {
   selected: EnterPanel;
   onNavigate: (path: string) => void;
+  includeErrors: boolean;
 }) {
   const tab = phoneEntryTab(selected);
   const current = tab === "forgot" ? "entry" : tab;
+  const tabs = includeErrors ? phoneTabs : phoneTabs.filter((item) => item.id !== "errors");
   return (
     <SegmentTabs
       label="Access sections"
-      tabs={phoneTabs}
+      tabs={tabs}
       selected={current}
       onSelect={(id) => {
         onNavigate(panelPath(id === "entry" ? "guest" : id));

@@ -168,7 +168,7 @@ test("guest progress comes from the server payload and ignores extra score field
   }
   const summary = guestProgressSummary(parsed);
   assert.equal(summary.points, "40");
-  assert.equal(summary.completed, "mango");
+  assert.equal(summary.completed, "1 game cleared.");
   assert.equal(summary.achievements, "first-clear");
   assert.equal(JSON.stringify(summary).includes("999"), false);
   assert.equal(JSON.stringify(summary).includes("Ananya"), false);
@@ -178,7 +178,7 @@ test("guest progress comes from the server payload and ignores extra score field
     progress: { seasonPoints: 0, achievementIds: [], completedChallengeIds: [] },
   });
   assert.equal(empty.points, "0");
-  assert.equal(empty.completed, "No challenges completed.");
+  assert.equal(empty.completed, "No games cleared.");
   assert.equal(empty.achievements, "No achievements.");
   assert.equal(readGuestProgress({ progress: { seasonPoints: -1 } }), null);
 });

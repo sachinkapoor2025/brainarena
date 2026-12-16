@@ -158,15 +158,19 @@ export function guestProgressSummary(data: GuestProgressData): {
 } {
   return {
     points: String(data.progress.seasonPoints),
-    completed:
-      data.progress.completedChallengeIds.length === 0
-        ? "No challenges completed."
-        : data.progress.completedChallengeIds.join(", "),
+    completed: clearedLabel(data.progress.completedChallengeIds.length),
     achievements:
       data.progress.achievementIds.length === 0
         ? "No achievements."
         : data.progress.achievementIds.join(", "),
   };
+}
+
+function clearedLabel(count: number): string {
+  if (count === 0) {
+    return "No games cleared.";
+  }
+  return count === 1 ? "1 game cleared." : `${String(count)} games cleared.`;
 }
 
 function stringList(value: unknown): readonly string[] | null {
