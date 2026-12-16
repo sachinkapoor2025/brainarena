@@ -86,7 +86,8 @@ export function createChallengeAttemptService(deps: ChallengeAttemptServiceDeps)
       return publishedChallenge(deps, actor, challengeId);
     },
     answer(
-      input: AttemptCommand & { readonly answerId: string },
+      input: AttemptCommand &
+        ({ readonly answerId: string } | { readonly order: readonly string[] }),
     ): Promise<ServiceResult<AttemptView>> {
       return answerAttempt(deps, input);
     },
@@ -187,7 +188,7 @@ async function startAttempt(
 
 async function answerAttempt(
   deps: ChallengeAttemptServiceDeps,
-  input: AttemptCommand & { readonly answerId: string },
+  input: AttemptCommand & ({ readonly answerId: string } | { readonly order: readonly string[] }),
 ): Promise<ServiceResult<AttemptView>> {
   const owned = await loadOwned(deps, input.actor, input.sessionId);
   if (!owned.ok) {
@@ -197,20 +198,58 @@ async function answerAttempt(
   if (pinned === null) {
     return serviceError("not_found", "The published version for this attempt is not available.");
   }
-  if (pinned.optionIds !== null && !pinned.optionIds.includes(input.answerId)) {
-    return serviceError("validation_error", "Choose one of the options.");
+  const judged = judgeAnswer(pinned, input);
+  if (!judged.ok) {
+    return judged;
   }
+  const correct = judged.data.correct;
   return mutate(deps, input, "answer", async (session) => {
-    const answerId = pinned.answerId;
     const reduced = applyCommand(session, {
       type: "submit_answer",
-      correct: answerId === input.answerId,
+      correct,
     });
     if (!reduced.ok || reduced.data.session.phase !== "incorrect") {
       return reduced;
     }
     return applyCommand(reduced.data.session, { type: "retry" });
   });
+}
+
+function judgeAnswer(
+  pinned: PinnedPlay,
+  input: { readonly answerId?: string; readonly order?: readonly string[] },
+): ServiceResult<{ readonly correct: boolean }> {
+  if (input.order !== undefined) {
+    if (pinned.order === null) {
+      return serviceError("validation_error", "This challenge takes one answer.");
+    }
+    if (!isPermutation(pinned.order, input.order)) {
+      return serviceError("validation_error", "Arrange every item once.");
+    }
+    return {
+      ok: true,
+      data: {
+        correct: pinned.order.every((id, index) => input.order?.[index] === id),
+      },
+    };
+  }
+  if (pinned.order !== null) {
+    return serviceError("validation_error", "Submit the items in order.");
+  }
+  if (input.answerId === undefined) {
+    return serviceError("validation_error", "Choose one answer.");
+  }
+  if (pinned.optionIds !== null && !pinned.optionIds.includes(input.answerId)) {
+    return serviceError("validation_error", "Choose one of the options.");
+  }
+  return { ok: true, data: { correct: pinned.answerId === input.answerId } };
+}
+
+function isPermutation(order: readonly string[], submitted: readonly string[]): boolean {
+  if (order.length !== submitted.length || new Set(submitted).size !== submitted.length) {
+    return false;
+  }
+  return submitted.every((id) => order.includes(id));
 }
 
 async function mutate(
@@ -626,6 +665,7 @@ interface PinnedPlay {
   readonly answerId: string;
   readonly zone: ZoneSlug;
   readonly optionIds: readonly string[] | null;
+  readonly order: readonly string[] | null;
   readonly hints: readonly string[];
   readonly explanation: string | null;
 }
@@ -654,6 +694,9 @@ async function pinnedPlay(
   if (live === null || live.version !== session.challengeVersion) {
     return null;
   }
+  if (live.sequence !== undefined) {
+    return null;
+  }
   const answerId = await deps.catalogue.correctAnswerId(session.challengeId);
   if (answerId === null) {
     return null;
@@ -662,6 +705,7 @@ async function pinnedPlay(
     answerId,
     zone: live.zone,
     optionIds: live.choice?.options.map((option) => option.id) ?? null,
+    order: null,
     hints: [],
     explanation: null,
   };
@@ -670,16 +714,24 @@ async function pinnedPlay(
 function playFromVersion(version: {
   readonly answerId: string;
   readonly zone: ZoneSlug;
-  readonly mechanic?: "choice";
+  readonly mechanic?: "choice" | "sequence";
   readonly options?: readonly { readonly id: string }[];
+  readonly order?: readonly string[];
   readonly hints?: readonly string[];
   readonly explanation?: string;
-}): PinnedPlay {
+}): PinnedPlay | null {
+  if (
+    version.mechanic === "sequence" &&
+    (version.order === undefined || version.order.length < 2)
+  ) {
+    return null;
+  }
   return {
     answerId: version.answerId,
     zone: version.zone,
     optionIds:
       version.mechanic === "choice" ? (version.options?.map((option) => option.id) ?? []) : null,
+    order: version.mechanic === "sequence" ? [...(version.order ?? [])] : null,
     hints: version.hints ?? [],
     explanation: version.explanation ?? null,
   };
@@ -720,7 +772,7 @@ function rejectSuppliedSchedule(
 function rejectUntrusted(
   body: Readonly<Record<string, unknown>>,
 ): ReturnType<typeof serviceError> | null {
-  if (clientSubmittedScore(body)) {
+  if (clientSubmittedScore(body) || "correct" in body) {
     return serviceError("client_score_rejected", "The server scores the attempt.");
   }
   if (

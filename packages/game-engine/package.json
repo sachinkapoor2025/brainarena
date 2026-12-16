@@ -17,7 +17,7 @@
     "build": "tsc -b --pretty false",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
-    "test": "node --test dist/foundation.test.js dist/scoring.test.js dist/session.test.js dist/stages.test.js"
+    "test": "node --test dist/foundation.test.js dist/scoring.test.js dist/session.test.js dist/stages.test.js dist/sequence.test.js"
   },
   "devDependencies": {
     "@brainarena/config": "workspace:*",

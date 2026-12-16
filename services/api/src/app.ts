@@ -1284,7 +1284,10 @@ async function sessionAction(
     if (!parsed.success) {
       return invalid();
     }
-    const answered = await attempts.answer({ ...command, answerId: parsed.data.answerId });
+    const answered =
+      "order" in parsed.data
+        ? await attempts.answer({ ...command, order: parsed.data.order })
+        : await attempts.answer({ ...command, answerId: parsed.data.answerId });
     return { status: answered.ok ? 200 : statusForError(answered.code), result: answered };
   }
   const parsed = idempotencySchema.safeParse(prepared.body);
@@ -2570,7 +2573,7 @@ function rejectUntrusted(value: unknown): ReturnType<typeof serviceError> | null
   if (!isRecord(value)) {
     return null;
   }
-  if ("finalScore" in value || "score" in value || "rankedAward" in value) {
+  if ("finalScore" in value || "score" in value || "rankedAward" in value || "correct" in value) {
     return serviceError("client_score_rejected", "The server scores the attempt.");
   }
   if ("graceEndsAt" in value || "deadline" in value || "deletedAt" in value) {

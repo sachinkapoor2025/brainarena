@@ -25,10 +25,15 @@ export interface ChallengeSessionCreateRequest {
   readonly mode: PlayMode;
 }
 
-export interface AnswerSubmissionRequest {
-  readonly answerId: string;
-  readonly idempotencyKey: string;
-}
+export type AnswerSubmissionRequest =
+  | {
+      readonly answerId: string;
+      readonly idempotencyKey: string;
+    }
+  | {
+      readonly order: readonly string[];
+      readonly idempotencyKey: string;
+    };
 
 export interface IdempotencyRequest {
   readonly idempotencyKey: string;

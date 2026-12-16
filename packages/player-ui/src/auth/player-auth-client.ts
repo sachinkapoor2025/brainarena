@@ -66,12 +66,21 @@ export interface CatalogueChoice {
   readonly hintCount: number;
 }
 
+export interface CatalogueSequence {
+  readonly mechanic: "sequence";
+  readonly prompt: string;
+  readonly instructions?: string;
+  readonly items: readonly { readonly id: string; readonly label: string }[];
+  readonly hintCount: number;
+}
+
 export interface CatalogueChallenge {
   readonly id: string;
   readonly zone: string;
   readonly version: number;
   readonly title: string;
   readonly choice?: CatalogueChoice;
+  readonly sequence?: CatalogueSequence;
 }
 
 export type ChallengePlayMode = "ranked" | "replay" | "practice";
@@ -237,6 +246,10 @@ export interface PlayerAuthClient {
   submitChallengeAnswer(
     sessionId: string,
     answerId: string,
+  ): Promise<PlayerAuthResult<ChallengeAttemptView>>;
+  submitChallengeOrder(
+    sessionId: string,
+    order: readonly string[],
   ): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   useChallengeHint(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
   revealChallenge(sessionId: string): Promise<PlayerAuthResult<ChallengeAttemptView>>;
@@ -663,6 +676,16 @@ export function createPlayerAuthClient(
         "The answer result could not be read.",
       );
     },
+    submitChallengeOrder(sessionId, order) {
+      const key = newKey("order");
+      return withActor(
+        `/challenge-sessions/${encodeURIComponent(sessionId)}/answers`,
+        { order, idempotencyKey: key },
+        { headers: { "idempotency-key": key } },
+        readAttemptView,
+        "The answer result could not be read.",
+      );
+    },
     useChallengeHint(sessionId) {
       const key = newKey("hint");
       return withActor(
@@ -926,6 +949,16 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
   ) {
     return null;
   }
+  if ("choice" in value && "sequence" in value) {
+    return null;
+  }
+  if ("sequence" in value) {
+    const sequence = readCatalogueSequence(value["sequence"]);
+    if (sequence === null) {
+      return null;
+    }
+    return { id, zone, version, title, sequence };
+  }
   if (!("choice" in value)) {
     return { id, zone, version, title };
   }
@@ -934,6 +967,72 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
     return null;
   }
   return { id, zone, version, title, choice };
+}
+
+function readCatalogueSequence(value: unknown): CatalogueSequence | null {
+  if (!isRecord(value) || value["mechanic"] !== "sequence") {
+    return null;
+  }
+  if ("order" in value || "answerId" in value || "explanation" in value || "hints" in value) {
+    return null;
+  }
+  const prompt = value["prompt"];
+  const hintCount = value["hintCount"];
+  const items = value["items"];
+  const instructions = value["instructions"];
+  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 500) {
+    return null;
+  }
+  if (
+    instructions !== undefined &&
+    (typeof instructions !== "string" || instructions.length === 0 || instructions.length > 500)
+  ) {
+    return null;
+  }
+  if (
+    typeof hintCount !== "number" ||
+    !Number.isInteger(hintCount) ||
+    hintCount < 0 ||
+    hintCount > 2 ||
+    !Array.isArray(items) ||
+    items.length < 2 ||
+    items.length > 8
+  ) {
+    return null;
+  }
+  const parsed = readLabeledItems(items);
+  if (parsed === null) {
+    return null;
+  }
+  return {
+    mechanic: "sequence",
+    prompt,
+    ...(typeof instructions === "string" ? { instructions } : {}),
+    items: parsed,
+    hintCount,
+  };
+}
+
+function readLabeledItems(
+  items: readonly unknown[],
+): readonly { id: string; label: string }[] | null {
+  const parsed: { id: string; label: string }[] = [];
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (
+      !isRecord(item) ||
+      typeof item["id"] !== "string" ||
+      typeof item["label"] !== "string" ||
+      item["id"].length === 0 ||
+      item["label"].length === 0 ||
+      ids.has(item["id"])
+    ) {
+      return null;
+    }
+    ids.add(item["id"]);
+    parsed.push({ id: item["id"], label: item["label"] });
+  }
+  return parsed;
 }
 
 function readCatalogueChoice(value: unknown): CatalogueChoice | null {

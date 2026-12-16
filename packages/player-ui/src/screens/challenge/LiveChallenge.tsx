@@ -8,6 +8,7 @@ import { TextField } from "../../components/TextField";
 import { TypeText } from "../../components/TypeText";
 import type { CatalogueChallenge } from "../../auth/player-auth-client";
 import { ChoicePlay } from "./ChoicePlay";
+import { SequencePlay } from "./SequencePlay";
 import { findPlayableGame } from "./lantern-code";
 import { readPlaySnapshot, type PlaySnapshot } from "./play-progress";
 import { PuzzlePlay } from "./PuzzlePlay";
@@ -161,6 +162,19 @@ export function LiveChallenge({
         challengeId={challengeId}
         title={challenge.title}
         choice={challenge.choice}
+        auth={auth}
+        initial={snapshot}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+  if (challenge?.sequence !== undefined && snapshot !== null) {
+    return (
+      <SequencePlay
+        key={challengeId}
+        challengeId={challengeId}
+        title={challenge.title}
+        sequence={challenge.sequence}
         auth={auth}
         initial={snapshot}
         onNavigate={onNavigate}

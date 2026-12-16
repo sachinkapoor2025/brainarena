@@ -108,12 +108,20 @@ export const challengeSessionCreateSchema = z
   })
   .strict();
 
-export const answerSubmissionSchema = z
-  .object({
-    answerId: identifier,
-    idempotencyKey,
-  })
-  .strict();
+export const answerSubmissionSchema = z.union([
+  z
+    .object({
+      answerId: identifier,
+      idempotencyKey,
+    })
+    .strict(),
+  z
+    .object({
+      order: z.array(identifier).min(2).max(8).readonly(),
+      idempotencyKey,
+    })
+    .strict(),
+]);
 
 export const idempotencySchema = z.object({ idempotencyKey }).strict();
 
@@ -122,22 +130,31 @@ const contentRevision = z.number().int().positive();
 
 function refinePlayableContent(
   value: {
-    readonly mechanic?: "choice";
+    readonly mechanic?: "choice" | "sequence";
     readonly prompt?: string;
+    readonly instructions?: string;
     readonly options?: readonly { readonly id: string; readonly label: string }[];
-    readonly answerId: string;
+    readonly items?: readonly { readonly id: string; readonly label: string }[];
+    readonly order?: readonly string[];
+    readonly answerId?: string;
     readonly explanation?: string;
     readonly hints?: readonly string[];
   },
   ctx: z.RefinementCtx,
 ): void {
-  const hasChoiceFields =
+  const hasPlayableFields =
     value.prompt !== undefined ||
+    value.instructions !== undefined ||
     value.options !== undefined ||
+    value.items !== undefined ||
+    value.order !== undefined ||
     value.explanation !== undefined ||
     (value.hints !== undefined && value.hints.length > 0);
-  if (value.mechanic !== "choice") {
-    if (hasChoiceFields) {
+  if (value.mechanic === undefined) {
+    if (value.answerId === undefined) {
+      ctx.addIssue({ code: "custom", path: ["answerId"], message: "Enter an answer id." });
+    }
+    if (hasPlayableFields) {
       ctx.addIssue({
         code: "custom",
         path: ["mechanic"],
@@ -146,8 +163,38 @@ function refinePlayableContent(
     }
     return;
   }
+  if (value.mechanic === "choice") {
+    refineChoice(value, ctx);
+    return;
+  }
+  refineSequence(value, ctx);
+}
+
+function refineChoice(
+  value: {
+    readonly prompt?: string;
+    readonly instructions?: string;
+    readonly options?: readonly { readonly id: string; readonly label: string }[];
+    readonly items?: readonly { readonly id: string; readonly label: string }[];
+    readonly order?: readonly string[];
+    readonly answerId?: string;
+    readonly explanation?: string;
+    readonly hints?: readonly string[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.items !== undefined || value.order !== undefined || value.instructions !== undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mechanic"],
+      message: "Multiple choice uses options.",
+    });
+  }
   if (value.prompt === undefined) {
     ctx.addIssue({ code: "custom", path: ["prompt"], message: "Enter a question." });
+  }
+  if (value.answerId === undefined) {
+    ctx.addIssue({ code: "custom", path: ["answerId"], message: "Choose a correct option." });
   }
   if (value.options === undefined || value.options.length < 2) {
     ctx.addIssue({
@@ -164,7 +211,7 @@ function refinePlayableContent(
   if (new Set(ids).size !== ids.length) {
     ctx.addIssue({ code: "custom", path: ["options"], message: "Option ids must be unique." });
   }
-  if (options.length >= 2 && !ids.includes(value.answerId)) {
+  if (value.answerId !== undefined && options.length >= 2 && !ids.includes(value.answerId)) {
     ctx.addIssue({
       code: "custom",
       path: ["answerId"],
@@ -180,9 +227,70 @@ function refinePlayableContent(
     ctx.addIssue({
       code: "custom",
       path: ["hints"],
-      message: "A hint cannot be the correct option.",
+      message: "A hint cannot reveal the answer.",
     });
   }
+}
+
+function refineSequence(
+  value: {
+    readonly prompt?: string;
+    readonly options?: readonly { readonly id: string; readonly label: string }[];
+    readonly items?: readonly { readonly id: string; readonly label: string }[];
+    readonly order?: readonly string[];
+    readonly answerId?: string;
+    readonly explanation?: string;
+    readonly hints?: readonly string[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.options !== undefined || value.answerId !== undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mechanic"],
+      message: "Sequence content uses a private order.",
+    });
+  }
+  if (value.prompt === undefined) {
+    ctx.addIssue({ code: "custom", path: ["prompt"], message: "Enter a question." });
+  }
+  if (value.explanation === undefined) {
+    ctx.addIssue({ code: "custom", path: ["explanation"], message: "Enter an explanation." });
+  }
+  if (value.items === undefined || value.items.length < 2) {
+    ctx.addIssue({ code: "custom", path: ["items"], message: "Enter at least two items." });
+  }
+  const items = value.items ?? [];
+  const ids = items.map((item) => item.id);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: "custom", path: ["items"], message: "Item ids must be unique." });
+  }
+  const order = value.order ?? [];
+  if (items.length >= 2 && !sameMembers(ids, order)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["order"],
+      message: "The correct order must include every item once.",
+    });
+  }
+  const labels = order.map((id) => items.find((item) => item.id === id)?.label ?? "");
+  const revealed = new Set(
+    [labels.join(", "), labels.join("\n")].map((text) => text.toLocaleLowerCase()),
+  );
+  if (value.hints?.some((hint) => revealed.has(hint.toLocaleLowerCase())) === true) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["hints"],
+      message: "A hint cannot reveal the answer.",
+    });
+  }
+}
+
+function sameMembers(ids: readonly string[], order: readonly string[]): boolean {
+  if (ids.length !== order.length || new Set(order).size !== order.length) {
+    return false;
+  }
+  return order.every((id) => ids.includes(id));
 }
 
 const choiceOptionSchema = z
@@ -193,12 +301,15 @@ const choiceOptionSchema = z
   .strict();
 
 const playableContent = {
-  mechanic: z.literal("choice").optional(),
+  mechanic: z.union([z.literal("choice"), z.literal("sequence")]).optional(),
   zone: z.enum(zoneSlugs),
   title: contentTitle,
   prompt: z.string().trim().min(1).max(500).optional(),
+  instructions: z.string().trim().min(1).max(500).optional(),
   options: z.array(choiceOptionSchema).max(8).optional(),
-  answerId: identifier,
+  items: z.array(choiceOptionSchema).max(8).optional(),
+  order: z.array(identifier).max(8).optional(),
+  answerId: identifier.optional(),
   explanation: z.string().trim().min(1).max(2000).optional(),
   hints: z.array(z.string().trim().min(1).max(200)).max(2).optional(),
 };

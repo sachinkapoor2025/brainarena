@@ -41,9 +41,12 @@ interface Version {
   zone: Zone;
   title: string;
   answerId?: string;
-  mechanic?: "choice";
+  mechanic?: "choice" | "sequence";
   prompt?: string;
+  instructions?: string;
   options?: ChoiceOption[];
+  items?: ChoiceOption[];
+  order?: string[];
   explanation?: string;
   hints?: string[];
   status: Status;
@@ -56,10 +59,13 @@ interface Version {
 interface DraftFields {
   zone: Zone;
   title: string;
-  answerId: string;
-  mechanic?: "choice";
+  answerId?: string;
+  mechanic?: "choice" | "sequence";
   prompt?: string;
+  instructions?: string;
   options?: ChoiceOption[];
+  items?: ChoiceOption[];
+  order?: string[];
   explanation?: string;
   hints?: string[];
 }
@@ -382,15 +388,25 @@ function ContentDetail({
           challenge until a super admin publishes an approved version.
         </p>
         <p>The answer key stays on the server and is not part of the public challenge.</p>
-        {version.mechanic === "choice" && version.prompt !== undefined ? (
-          <p>Question: {version.prompt}</p>
-        ) : null}
+        {version.prompt !== undefined ? <p>Question: {version.prompt}</p> : null}
+        {version.instructions !== undefined ? <p>{version.instructions}</p> : null}
         {version.options?.map((option) => (
           <p key={option.id}>
             {option.label} ({option.id})
           </p>
         ))}
-        {version.answerId === undefined ? (
+        {version.items?.map((item) => (
+          <p key={item.id}>
+            {item.label} ({item.id})
+          </p>
+        ))}
+        {version.mechanic === "sequence" ? (
+          version.order === undefined ? (
+            <p>This role cannot read the stored order.</p>
+          ) : (
+            <p>Private order: {version.order.join(", ")}</p>
+          )
+        ) : version.answerId === undefined ? (
           <p>This role cannot read the stored answer id.</p>
         ) : (
           <p>Stored answer id: {version.answerId}</p>
@@ -534,6 +550,17 @@ function draftInitial(version: Version): DraftFields {
           hints: version.hints,
         }
       : {}),
+    ...(version.mechanic === "sequence"
+      ? {
+          mechanic: "sequence" as const,
+          prompt: version.prompt,
+          instructions: version.instructions,
+          items: version.items,
+          order: version.order,
+          explanation: version.explanation,
+          hints: version.hints,
+        }
+      : {}),
   };
 }
 
@@ -549,12 +576,13 @@ function DraftForm({
   onSubmit: (fields: DraftFields) => Promise<void>;
 }) {
   const [zone, setZone] = useState<Zone>(initial?.zone ?? "mystery");
-  const [mechanic, setMechanic] = useState<"token" | "choice">(
-    initial?.mechanic === "choice" ? "choice" : "token",
+  const [mechanic, setMechanic] = useState<"token" | "choice" | "sequence">(
+    initial?.mechanic === "choice" || initial?.mechanic === "sequence" ? initial.mechanic : "token",
   );
   const [draftTitle, setDraftTitle] = useState(initial?.title ?? "");
   const [answerId, setAnswerId] = useState(initial?.answerId ?? "");
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");
+  const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [hintOne, setHintOne] = useState(initial?.hints?.[0] ?? "");
   const [hintTwo, setHintTwo] = useState(initial?.hints?.[1] ?? "");
@@ -566,16 +594,39 @@ function DraftForm({
           { id: "", label: "" },
         ],
   );
+  const [items, setItems] = useState<ChoiceOption[]>(
+    initial?.items !== undefined && initial.items.length >= 2
+      ? initial.items.map((item) => ({ ...item }))
+      : [
+          { id: "", label: "" },
+          { id: "", label: "" },
+        ],
+  );
+  const [order, setOrder] = useState<string[]>(initial?.order ?? []);
   return (
     <form
       className="studio-form"
       onSubmit={(event) => {
         event.preventDefault();
+        const hints = [hintOne.trim(), hintTwo.trim()].filter((hint) => hint.length > 0);
         if (mechanic === "token") {
           void onSubmit({ zone, title: draftTitle, answerId });
           return;
         }
-        const hints = [hintOne.trim(), hintTwo.trim()].filter((hint) => hint.length > 0);
+        if (mechanic === "sequence") {
+          void onSubmit({
+            mechanic: "sequence",
+            zone,
+            title: draftTitle,
+            prompt,
+            ...(instructions.trim().length > 0 ? { instructions: instructions.trim() } : {}),
+            items,
+            order: sequenceOrder(items, order),
+            explanation,
+            ...(hints.length > 0 ? { hints } : {}),
+          });
+          return;
+        }
         void onSubmit({
           mechanic: "choice",
           zone,
@@ -593,10 +644,14 @@ function DraftForm({
         Mechanic
         <select
           value={mechanic}
-          onChange={(event) => setMechanic(event.target.value === "choice" ? "choice" : "token")}
+          onChange={(event) => {
+            const value = event.target.value;
+            setMechanic(value === "choice" || value === "sequence" ? value : "token");
+          }}
         >
           <option value="token">Answer id</option>
           <option value="choice">Multiple choice</option>
+          <option value="sequence">Sequence ordering</option>
         </select>
       </label>
       <label>
@@ -617,7 +672,90 @@ function DraftForm({
           required
         />
       </label>
-      {mechanic === "choice" ? (
+      {mechanic === "sequence" ? (
+        <>
+          <label>
+            Prompt
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} required />
+          </label>
+          <label>
+            Instructions
+            <textarea
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
+            />
+          </label>
+          {items.map((item, index) => (
+            <fieldset key={index}>
+              <legend>Item {index + 1}</legend>
+              <label>
+                Item id
+                <input
+                  value={item.id}
+                  onChange={(event) => updateItem(index, { ...item, id: event.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Label
+                <input
+                  value={item.label}
+                  onChange={(event) => updateItem(index, { ...item, label: event.target.value })}
+                  required
+                />
+              </label>
+              {items.length > 2 ? (
+                <button type="button" onClick={() => removeItem(index)}>
+                  Remove item
+                </button>
+              ) : null}
+            </fieldset>
+          ))}
+          {items.length < 8 ? (
+            <button type="button" onClick={() => setItems([...items, { id: "", label: "" }])}>
+              Add item
+            </button>
+          ) : null}
+          <fieldset>
+            <legend>Correct order</legend>
+            {sequenceOrder(items, order).map((itemId, index, arranged) => (
+              <p key={`${itemId}-${String(index)}`}>
+                {String(index + 1)}. {items.find((item) => item.id === itemId)?.label || itemId}
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => movePrivateOrder(arranged, index, index - 1)}
+                >
+                  Earlier
+                </button>
+                <button
+                  type="button"
+                  disabled={index === arranged.length - 1}
+                  onClick={() => movePrivateOrder(arranged, index, index + 1)}
+                >
+                  Later
+                </button>
+              </p>
+            ))}
+          </fieldset>
+          <label>
+            Explanation
+            <textarea
+              value={explanation}
+              onChange={(event) => setExplanation(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Hint 1
+            <input value={hintOne} onChange={(event) => setHintOne(event.target.value)} />
+          </label>
+          <label>
+            Hint 2
+            <input value={hintTwo} onChange={(event) => setHintTwo(event.target.value)} />
+          </label>
+        </>
+      ) : mechanic === "choice" ? (
         <>
           <label>
             Question
@@ -707,6 +845,47 @@ function DraftForm({
     }
     setOptions(options.filter((_, optionIndex) => optionIndex !== index));
   }
+
+  function updateItem(index: number, next: ChoiceOption): void {
+    const current = items[index];
+    setItems(items.map((item, itemIndex) => (itemIndex === index ? next : item)));
+    if (current !== undefined && current.id !== next.id) {
+      setOrder(
+        sequenceOrder(items, order).map((itemId) => (itemId === current.id ? next.id : itemId)),
+      );
+    }
+  }
+
+  function removeItem(index: number): void {
+    const removed = items[index];
+    setItems(items.filter((_, itemIndex) => itemIndex !== index));
+    if (removed !== undefined) {
+      setOrder(order.filter((itemId) => itemId !== removed.id));
+    }
+  }
+
+  function movePrivateOrder(arranged: readonly string[], from: number, to: number): void {
+    const next = [...arranged];
+    const [itemId] = next.splice(from, 1);
+    if (itemId === undefined) {
+      return;
+    }
+    next.splice(to, 0, itemId);
+    setOrder(next);
+  }
+}
+
+function sequenceOrder(items: readonly ChoiceOption[], order: readonly string[]): string[] {
+  const ids = items.map((item) => item.id).filter((itemId) => itemId.length > 0);
+  const unique = order.filter(
+    (itemId, index) => ids.includes(itemId) && order.indexOf(itemId) === index,
+  );
+  for (const itemId of ids) {
+    if (!unique.includes(itemId)) {
+      unique.push(itemId);
+    }
+  }
+  return unique;
 }
 
 function ReviewForm({

@@ -360,3 +360,129 @@ test("choice drafts reject empty, duplicate, and unknown options and legacy draf
   assert.equal(hidden.ok && hidden.data.version.explanation, undefined);
   assert.equal(hidden.ok && hidden.data.version.prompt, pattern.prompt);
 });
+
+const growth = {
+  mechanic: "sequence" as const,
+  zone: "puzzle" as const,
+  title: "The Right Order",
+  prompt: "Arrange these events in the correct order to show how a seed grows into a plant.",
+  instructions: "Move each event until the story reads from first to last.",
+  items: [
+    { id: "produces", label: "A plant produces seeds." },
+    { id: "planted", label: "A seed is planted in soil." },
+    { id: "water", label: "The seed absorbs water." },
+    { id: "root", label: "A root begins to grow." },
+    { id: "shoot", label: "A shoot emerges." },
+    { id: "leaves", label: "Leaves develop." },
+  ],
+  order: ["planted", "water", "root", "shoot", "leaves", "produces"],
+  explanation:
+    "A planted seed takes up water, sends down a root, then lifts a shoot. Leaves open after the shoot, and the grown plant makes the next seeds.",
+  hints: ["Water enters before a root can push into the soil."],
+};
+
+test("sequence drafts reject a broken order and the public challenge hides that order", async () => {
+  const { service, adapters } = harness();
+  const manager = actor("author-1", "content_manager");
+  const reviewer = actor("review-1", "reviewer");
+  const chief = actor("super-1", "super_admin");
+  const operations = actor("ops-1", "operations_manager");
+  const oneItem = await service.create(manager, {
+    ...growth,
+    items: [{ id: "only", label: "Only one" }],
+    order: ["only"],
+    idempotencyKey: "sequence-one",
+  });
+  assert.equal(oneItem.ok, false);
+  const duplicate = await service.create(manager, {
+    ...growth,
+    items: [
+      { id: "same", label: "First" },
+      { id: "same", label: "Second" },
+    ],
+    order: ["same", "same"],
+    idempotencyKey: "sequence-duplicate",
+  });
+  assert.equal(duplicate.ok, false);
+  const blank = await service.create(manager, {
+    ...growth,
+    items: [
+      { id: "one", label: "   " },
+      { id: "two", label: "Two" },
+    ],
+    order: ["one", "two"],
+    idempotencyKey: "sequence-blank",
+  });
+  assert.equal(blank.ok, false);
+  const unknown = await service.create(manager, {
+    ...growth,
+    order: ["planted", "water", "root", "shoot", "leaves", "missing"],
+    idempotencyKey: "sequence-unknown",
+  });
+  assert.equal(unknown.ok, false);
+  const missing = await service.create(manager, {
+    ...growth,
+    order: ["planted", "water", "root", "shoot", "leaves"],
+    idempotencyKey: "sequence-missing",
+  });
+  assert.equal(missing.ok, false);
+  const repeated = await service.create(manager, {
+    ...growth,
+    order: ["planted", "planted", "root", "shoot", "leaves", "produces"],
+    idempotencyKey: "sequence-repeated",
+  });
+  assert.equal(repeated.ok, false);
+  const withAnswer = await service.create(manager, {
+    ...growth,
+    answerId: "planted",
+    idempotencyKey: "sequence-answer",
+  });
+  assert.equal(withAnswer.ok, false);
+  const legacy = await service.create(manager, {
+    zone: "puzzle",
+    title: "One word",
+    answerId: "north",
+    idempotencyKey: "sequence-legacy",
+  });
+  assert.equal(legacy.ok && legacy.data.version.mechanic, undefined);
+  assert.equal(legacy.ok && legacy.data.version.order, undefined);
+  const created = await service.create(manager, { ...growth, idempotencyKey: "sequence-create" });
+  assert.equal(created.ok, true);
+  if (!created.ok) {
+    return;
+  }
+  assert.deepEqual(created.data.version.order, growth.order);
+  assert.equal((await service.submit(manager, created.data.version.id, { revision: 1 })).ok, true);
+  assert.equal(
+    (
+      await service.approve(reviewer, created.data.version.id, {
+        revision: 2,
+        reason: "The growth order is ready.",
+      })
+    ).ok,
+    true,
+  );
+  const published = await service.publish(chief, created.data.version.id, {
+    revision: 3,
+    idempotencyKey: "sequence-publish",
+  });
+  assert.equal(published.ok, true);
+  const live = await adapters.catalogue.findPublished(created.data.version.id);
+  const encoded = JSON.stringify(live);
+  const publicIds = live?.sequence?.items.map((item) => item.id);
+  assert.equal(live?.sequence?.prompt, growth.prompt);
+  assert.equal(live?.sequence?.items.length, 6);
+  assert.equal(live?.sequence?.hintCount, 1);
+  assert.notDeepEqual(publicIds, growth.order);
+  assert.equal(encoded.includes('"order"'), false);
+  assert.equal(encoded.includes('"answerId"'), false);
+  assert.equal(encoded.includes(growth.explanation), false);
+  assert.equal(encoded.includes(growth.hints[0] ?? ""), false);
+  const hidden = await service.get(operations, created.data.version.id);
+  assert.equal(hidden.ok && hidden.data.version.order, undefined);
+  assert.equal(hidden.ok && hidden.data.version.explanation, undefined);
+  assert.notDeepEqual(
+    hidden.ok ? hidden.data.version.items?.map((item) => item.id) : undefined,
+    growth.order,
+  );
+});

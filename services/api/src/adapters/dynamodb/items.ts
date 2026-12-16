@@ -787,14 +787,18 @@ function isChallenge(value: unknown): value is PublishedChallenge {
   if (!isRecord(value)) {
     return false;
   }
-  if ("answerId" in value || "explanation" in value || "hints" in value) {
+  if ("answerId" in value || "explanation" in value || "hints" in value || "order" in value) {
+    return false;
+  }
+  if ("choice" in value && "sequence" in value) {
     return false;
   }
   return (
     value.publication === "published" &&
     typeof value.id === "string" &&
     typeof value.title === "string" &&
-    (!("choice" in value) || isPublicChoice(value.choice))
+    (!("choice" in value) || isPublicChoice(value.choice)) &&
+    (!("sequence" in value) || isPublicSequence(value.sequence))
   );
 }
 
@@ -802,13 +806,22 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
   if (value.mechanic === undefined) {
     return (
       value.prompt === undefined &&
+      value.instructions === undefined &&
       value.options === undefined &&
+      value.items === undefined &&
+      value.order === undefined &&
       value.explanation === undefined &&
       value.hints === undefined
     );
   }
+  if (value.mechanic === "sequence") {
+    return validSequenceContent(value);
+  }
   if (
     value.mechanic !== "choice" ||
+    value.items !== undefined ||
+    value.order !== undefined ||
+    value.instructions !== undefined ||
     typeof value.prompt !== "string" ||
     value.prompt.length === 0
   ) {
@@ -822,13 +835,7 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
   }
   const ids: string[] = [];
   for (const option of value.options) {
-    if (
-      !isRecord(option) ||
-      typeof option.id !== "string" ||
-      option.id.length === 0 ||
-      typeof option.label !== "string" ||
-      option.label.length === 0
-    ) {
+    if (!isLabeledItem(option)) {
       return false;
     }
     ids.push(option.id);
@@ -836,14 +843,107 @@ function validPlayableContent(value: Record<string, unknown>): boolean {
   if (new Set(ids).size !== ids.length || !ids.includes(String(value.answerId))) {
     return false;
   }
-  if (value.hints === undefined) {
+  return validHints(value.hints);
+}
+
+function validSequenceContent(value: Record<string, unknown>): boolean {
+  if (
+    value.options !== undefined ||
+    typeof value.prompt !== "string" ||
+    value.prompt.length === 0 ||
+    typeof value.explanation !== "string" ||
+    value.explanation.length === 0
+  ) {
+    return false;
+  }
+  if (
+    value.instructions !== undefined &&
+    (typeof value.instructions !== "string" || value.instructions.length === 0)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(value.items) || value.items.length < 2 || !Array.isArray(value.order)) {
+    return false;
+  }
+  const ids: string[] = [];
+  for (const item of value.items) {
+    if (!isLabeledItem(item)) {
+      return false;
+    }
+    ids.push(item.id);
+  }
+  if (new Set(ids).size !== ids.length || !sameMembers(ids, value.order)) {
+    return false;
+  }
+  return validHints(value.hints);
+}
+
+function isLabeledItem(value: unknown): value is { id: string; label: string } {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    typeof value.label === "string" &&
+    value.label.length > 0
+  );
+}
+
+function sameMembers(ids: readonly string[], order: readonly unknown[]): boolean {
+  if (ids.length !== order.length) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const id of order) {
+    if (typeof id !== "string" || !ids.includes(id) || seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+  }
+  return seen.size === ids.length;
+}
+
+function validHints(value: unknown): boolean {
+  if (value === undefined) {
     return true;
   }
   return (
-    Array.isArray(value.hints) &&
-    value.hints.length <= 2 &&
-    value.hints.every((hint) => typeof hint === "string" && hint.length > 0)
+    Array.isArray(value) &&
+    value.length <= 2 &&
+    value.every((hint) => typeof hint === "string" && hint.length > 0)
   );
+}
+
+function isPublicSequence(value: unknown): boolean {
+  if (!isRecord(value) || value.mechanic !== "sequence" || typeof value.prompt !== "string") {
+    return false;
+  }
+  if ("order" in value || "answerId" in value || "explanation" in value || "hints" in value) {
+    return false;
+  }
+  if (
+    value.instructions !== undefined &&
+    (typeof value.instructions !== "string" || value.instructions.length === 0)
+  ) {
+    return false;
+  }
+  if (
+    typeof value.hintCount !== "number" ||
+    !Number.isInteger(value.hintCount) ||
+    value.hintCount < 0 ||
+    value.hintCount > 2 ||
+    !Array.isArray(value.items) ||
+    value.items.length < 2
+  ) {
+    return false;
+  }
+  const ids = new Set<string>();
+  for (const item of value.items) {
+    if (!isLabeledItem(item) || ids.has(item.id)) {
+      return false;
+    }
+    ids.add(item.id);
+  }
+  return true;
 }
 
 function isPublicChoice(value: unknown): boolean {

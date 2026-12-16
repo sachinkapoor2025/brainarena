@@ -128,15 +128,23 @@ export interface ChoiceOption {
   readonly label: string;
 }
 
+export interface SequenceItem {
+  readonly id: string;
+  readonly label: string;
+}
+
 export interface ContentVersion {
   readonly id: string;
   readonly version: number;
   readonly zone: ZoneSlug;
   readonly title: string;
   readonly answerId: string;
-  readonly mechanic?: "choice";
+  readonly mechanic?: "choice" | "sequence";
   readonly prompt?: string;
+  readonly instructions?: string;
   readonly options?: readonly ChoiceOption[];
+  readonly items?: readonly SequenceItem[];
+  readonly order?: readonly string[];
   readonly explanation?: string;
   readonly hints?: readonly string[];
   readonly status: ContentStatus;
@@ -276,6 +284,14 @@ export interface PublishedChoice {
   readonly hintCount: number;
 }
 
+export interface PublishedSequence {
+  readonly mechanic: "sequence";
+  readonly prompt: string;
+  readonly instructions?: string;
+  readonly items: readonly SequenceItem[];
+  readonly hintCount: number;
+}
+
 export interface PublishedChallenge {
   readonly id: string;
   readonly zone: ZoneSlug;
@@ -283,6 +299,7 @@ export interface PublishedChallenge {
   readonly publication: "published";
   readonly title: string;
   readonly choice?: PublishedChoice;
+  readonly sequence?: PublishedSequence;
 }
 
 export type SessionOwner =

@@ -240,7 +240,7 @@ async function createDraft(
       version: 1,
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId,
+      answerId: parsed.data.answerId ?? "sequence",
       status: "draft",
       authorId: actor.subject,
       createdAt: now.data,
@@ -307,7 +307,7 @@ async function saveDraft(
       ...stripPlayable(current.version),
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId,
+      answerId: parsed.data.answerId ?? "sequence",
       updatedAt: now.data,
     },
     parsed.data,
@@ -489,7 +489,7 @@ async function openNextVersion(
       version: current.version.version + 1,
       zone: parsed.data.zone,
       title: parsed.data.title,
-      answerId: parsed.data.answerId,
+      answerId: parsed.data.answerId ?? "sequence",
       status: "draft",
       authorId: actor.subject,
       createdAt: now.data,
@@ -691,8 +691,19 @@ function presentRecord(actor: ContentActor, record: ContentRecord): ContentReadR
     answerId: _answerId,
     explanation: _explanation,
     hints: _hints,
+    order,
     ...version
   } = record.version;
+  if (
+    record.version.mechanic === "sequence" &&
+    record.version.items !== undefined &&
+    order !== undefined
+  ) {
+    return {
+      revision: record.revision,
+      version: { ...version, items: publicSequenceItems(record.version.items, order) },
+    };
+  }
   return { revision: record.revision, version };
 }
 
@@ -801,11 +812,17 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
   if (field === "options") {
     return "Enter at least two options.";
   }
+  if (field === "items") {
+    return "Enter at least two items.";
+  }
+  if (field === "order") {
+    return "The correct order must include every item once.";
+  }
   if (field === "explanation") {
     return "Enter an explanation.";
   }
   if (field === "hints") {
-    return "A hint cannot be the correct option.";
+    return "A hint cannot reveal the answer.";
   }
   if (field === "mechanic") {
     return "Legacy content has one answer id.";
@@ -826,17 +843,33 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
 }
 
 interface PlayableDraft {
-  readonly mechanic?: "choice";
+  readonly mechanic?: "choice" | "sequence";
   readonly zone: ContentVersion["zone"];
   readonly title: string;
   readonly prompt?: string;
+  readonly instructions?: string;
   readonly options?: ContentVersion["options"];
-  readonly answerId: string;
+  readonly items?: ContentVersion["items"];
+  readonly order?: readonly string[];
+  readonly answerId?: string;
   readonly explanation?: string;
   readonly hints?: readonly string[];
 }
 
 function playableHash(draft: PlayableDraft): PlayableDraft {
+  if (draft.mechanic === "sequence") {
+    return {
+      zone: draft.zone,
+      title: draft.title,
+      mechanic: "sequence",
+      prompt: draft.prompt,
+      ...(draft.instructions !== undefined ? { instructions: draft.instructions } : {}),
+      items: draft.items,
+      order: draft.order,
+      explanation: draft.explanation,
+      hints: draft.hints ?? [],
+    };
+  }
   return {
     zone: draft.zone,
     title: draft.title,
@@ -857,7 +890,10 @@ function stripPlayable(version: ContentVersion): ContentVersion {
   const {
     mechanic: _mechanic,
     prompt: _prompt,
+    instructions: _instructions,
     options: _options,
+    items: _items,
+    order: _order,
     explanation: _explanation,
     hints: _hints,
     ...rest
@@ -866,6 +902,25 @@ function stripPlayable(version: ContentVersion): ContentVersion {
 }
 
 function playableVersion(version: ContentVersion, draft: PlayableDraft): ContentVersion {
+  if (
+    draft.mechanic === "sequence" &&
+    draft.prompt !== undefined &&
+    draft.items !== undefined &&
+    draft.order !== undefined &&
+    draft.explanation !== undefined
+  ) {
+    return {
+      ...version,
+      answerId: "sequence",
+      mechanic: "sequence",
+      prompt: draft.prompt,
+      items: draft.items,
+      order: [...draft.order],
+      explanation: draft.explanation,
+      ...(draft.instructions !== undefined ? { instructions: draft.instructions } : {}),
+      ...(draft.hints !== undefined && draft.hints.length > 0 ? { hints: draft.hints } : {}),
+    };
+  }
   if (
     draft.mechanic !== "choice" ||
     draft.prompt === undefined ||
@@ -893,21 +948,56 @@ function publishedChallenge(version: ContentVersion): PublishedChallenge {
     title: version.title,
   };
   if (
-    version.mechanic !== "choice" ||
-    version.prompt === undefined ||
-    version.options === undefined
+    version.mechanic === "choice" &&
+    version.prompt !== undefined &&
+    version.options !== undefined
   ) {
-    return challenge;
+    return {
+      ...challenge,
+      choice: {
+        mechanic: "choice",
+        prompt: version.prompt,
+        options: version.options.map((option) => ({ id: option.id, label: option.label })),
+        hintCount: version.hints?.length ?? 0,
+      },
+    };
   }
-  return {
-    ...challenge,
-    choice: {
-      mechanic: "choice",
-      prompt: version.prompt,
-      options: version.options.map((option) => ({ id: option.id, label: option.label })),
-      hintCount: version.hints?.length ?? 0,
-    },
-  };
+  if (
+    version.mechanic === "sequence" &&
+    version.prompt !== undefined &&
+    version.items !== undefined &&
+    version.order !== undefined
+  ) {
+    return {
+      ...challenge,
+      sequence: {
+        mechanic: "sequence",
+        prompt: version.prompt,
+        ...(version.instructions !== undefined ? { instructions: version.instructions } : {}),
+        items: publicSequenceItems(version.items, version.order).map((item) => ({
+          id: item.id,
+          label: item.label,
+        })),
+        hintCount: version.hints?.length ?? 0,
+      },
+    };
+  }
+  return challenge;
+}
+
+function publicSequenceItems<T extends { readonly id: string }>(
+  items: readonly T[],
+  order: readonly string[],
+): readonly T[] {
+  const ranked = [...items].sort((left, right) =>
+    left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+  );
+  const rankedIds = ranked.map((item) => item.id);
+  if (rankedIds.length === order.length && rankedIds.every((id, index) => id === order[index])) {
+    const [first, ...rest] = ranked;
+    return first === undefined ? ranked : [...rest, first];
+  }
+  return ranked;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
