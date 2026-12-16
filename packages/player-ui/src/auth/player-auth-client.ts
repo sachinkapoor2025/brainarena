@@ -59,11 +59,19 @@ export interface GuestProgressData {
   };
 }
 
+export interface CatalogueChoice {
+  readonly mechanic: "choice";
+  readonly prompt: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+  readonly hintCount: number;
+}
+
 export interface CatalogueChallenge {
   readonly id: string;
   readonly zone: string;
   readonly version: number;
   readonly title: string;
+  readonly choice?: CatalogueChoice;
 }
 
 export type ChallengePlayMode = "ranked" | "replay" | "practice";
@@ -74,6 +82,8 @@ export interface ChallengeAttemptView {
   readonly incorrectCount: number;
   readonly hintsUsed: number;
   readonly points: number | null;
+  readonly hintText: string | null;
+  readonly explanation: string | null;
 }
 
 export function createMemoryGuestSessionStore(): GuestSessionStore {
@@ -916,7 +926,54 @@ function readCatalogueChallenge(value: unknown): CatalogueChallenge | null {
   ) {
     return null;
   }
-  return { id, zone, version, title };
+  if (!("choice" in value)) {
+    return { id, zone, version, title };
+  }
+  const choice = readCatalogueChoice(value["choice"]);
+  if (choice === null) {
+    return null;
+  }
+  return { id, zone, version, title, choice };
+}
+
+function readCatalogueChoice(value: unknown): CatalogueChoice | null {
+  if (!isRecord(value) || value["mechanic"] !== "choice") {
+    return null;
+  }
+  const prompt = value["prompt"];
+  const hintCount = value["hintCount"];
+  const options = value["options"];
+  if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 500) {
+    return null;
+  }
+  if (
+    typeof hintCount !== "number" ||
+    !Number.isInteger(hintCount) ||
+    hintCount < 0 ||
+    hintCount > 2 ||
+    !Array.isArray(options) ||
+    options.length < 2 ||
+    options.length > 8
+  ) {
+    return null;
+  }
+  const parsed: { id: string; label: string }[] = [];
+  const ids = new Set<string>();
+  for (const option of options) {
+    if (
+      !isRecord(option) ||
+      typeof option["id"] !== "string" ||
+      typeof option["label"] !== "string" ||
+      option["id"].length === 0 ||
+      option["label"].length === 0 ||
+      ids.has(option["id"])
+    ) {
+      return null;
+    }
+    ids.add(option["id"]);
+    parsed.push({ id: option["id"], label: option["label"] });
+  }
+  return { mechanic: "choice", prompt, options: parsed, hintCount };
 }
 
 function readAttemptView(value: unknown): ChallengeAttemptView | null {
@@ -939,12 +996,14 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
     return null;
   }
   const hintsUsed = readHintsUsed(session["hintsUsed"]);
-  if (hintsUsed === null) {
+  const hintText = readOptionalText(value["hintText"]);
+  const explanation = readOptionalText(value["explanation"]);
+  if (hintsUsed === null || hintText === undefined || explanation === undefined) {
     return null;
   }
   const award = value["award"];
   if (award === null) {
-    return { sessionId, phase, incorrectCount, hintsUsed, points: null };
+    return { sessionId, phase, incorrectCount, hintsUsed, points: null, hintText, explanation };
   }
   if (!isRecord(award)) {
     return null;
@@ -953,7 +1012,17 @@ function readAttemptView(value: unknown): ChallengeAttemptView | null {
   if (typeof points !== "number" || !Number.isInteger(points) || points < 0) {
     return null;
   }
-  return { sessionId, phase, incorrectCount, hintsUsed, points };
+  return { sessionId, phase, incorrectCount, hintsUsed, points, hintText, explanation };
+}
+
+function readOptionalText(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  return value;
 }
 
 function readHintsUsed(value: unknown): number | null {

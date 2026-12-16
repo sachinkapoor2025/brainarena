@@ -120,33 +120,103 @@ export const idempotencySchema = z.object({ idempotencyKey }).strict();
 const contentTitle = z.string().trim().min(1).max(120);
 const contentRevision = z.number().int().positive();
 
-export const contentDraftSchema = z
+function refinePlayableContent(
+  value: {
+    readonly mechanic?: "choice";
+    readonly prompt?: string;
+    readonly options?: readonly { readonly id: string; readonly label: string }[];
+    readonly answerId: string;
+    readonly explanation?: string;
+    readonly hints?: readonly string[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const hasChoiceFields =
+    value.prompt !== undefined ||
+    value.options !== undefined ||
+    value.explanation !== undefined ||
+    (value.hints !== undefined && value.hints.length > 0);
+  if (value.mechanic !== "choice") {
+    if (hasChoiceFields) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["mechanic"],
+        message: "Legacy content has one answer id.",
+      });
+    }
+    return;
+  }
+  if (value.prompt === undefined) {
+    ctx.addIssue({ code: "custom", path: ["prompt"], message: "Enter a question." });
+  }
+  if (value.options === undefined || value.options.length < 2) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["options"],
+      message: "Enter at least two options.",
+    });
+  }
+  if (value.explanation === undefined) {
+    ctx.addIssue({ code: "custom", path: ["explanation"], message: "Enter an explanation." });
+  }
+  const options = value.options ?? [];
+  const ids = options.map((option) => option.id);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: "custom", path: ["options"], message: "Option ids must be unique." });
+  }
+  if (options.length >= 2 && !ids.includes(value.answerId)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["answerId"],
+      message: "Choose a correct option.",
+    });
+  }
+  const correct = options.find((option) => option.id === value.answerId);
+  if (
+    correct !== undefined &&
+    value.hints?.some((hint) => hint.toLocaleLowerCase() === correct.label.toLocaleLowerCase()) ===
+      true
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["hints"],
+      message: "A hint cannot be the correct option.",
+    });
+  }
+}
+
+const choiceOptionSchema = z
   .object({
-    zone: z.enum(zoneSlugs),
-    title: contentTitle,
-    answerId: identifier,
-    idempotencyKey,
+    id: identifier,
+    label: z.string().trim().min(1).max(80),
   })
   .strict();
+
+const playableContent = {
+  mechanic: z.literal("choice").optional(),
+  zone: z.enum(zoneSlugs),
+  title: contentTitle,
+  prompt: z.string().trim().min(1).max(500).optional(),
+  options: z.array(choiceOptionSchema).max(8).optional(),
+  answerId: identifier,
+  explanation: z.string().trim().min(1).max(2000).optional(),
+  hints: z.array(z.string().trim().min(1).max(200)).max(2).optional(),
+};
+
+export const contentDraftSchema = z
+  .object({ ...playableContent, idempotencyKey })
+  .strict()
+  .superRefine(refinePlayableContent);
 
 export const contentSaveSchema = z
-  .object({
-    zone: z.enum(zoneSlugs),
-    title: contentTitle,
-    answerId: identifier,
-    revision: contentRevision,
-  })
-  .strict();
+  .object({ ...playableContent, revision: contentRevision })
+  .strict()
+  .superRefine(refinePlayableContent);
 
 export const contentNextSchema = z
-  .object({
-    zone: z.enum(zoneSlugs),
-    title: contentTitle,
-    answerId: identifier,
-    revision: contentRevision,
-    idempotencyKey,
-  })
-  .strict();
+  .object({ ...playableContent, revision: contentRevision, idempotencyKey })
+  .strict()
+  .superRefine(refinePlayableContent);
 
 export const contentRevisionSchema = z.object({ revision: contentRevision }).strict();
 

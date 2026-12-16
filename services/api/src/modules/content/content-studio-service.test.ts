@@ -255,3 +255,108 @@ test("content studio creates, edits, submits, reviews, and publishes without tru
 function publishBody(revision: number) {
   return { revision, idempotencyKey: "content-publish-1" };
 }
+
+const pattern = {
+  mechanic: "choice" as const,
+  zone: "puzzle" as const,
+  title: "The Missing Pattern",
+  prompt: "Which number completes the sequence? 2, 6, 12, 20, 30, ?",
+  options: [
+    { id: "thirty-six", label: "36" },
+    { id: "forty", label: "40" },
+    { id: "forty-two", label: "42" },
+    { id: "forty-eight", label: "48" },
+  ],
+  answerId: "forty-two",
+  explanation: "The differences are 4, 6, 8, 10 and then 12.",
+  hints: ["The gap grows by two each time.", "The first gap is 4."],
+};
+
+test("choice drafts reject empty, duplicate, and unknown options and legacy drafts stay unchanged", async () => {
+  const { service, adapters } = harness();
+  const manager = actor("author-1", "content_manager");
+  const reviewer = actor("review-1", "reviewer");
+  const chief = actor("super-1", "super_admin");
+  const operations = actor("ops-1", "operations_manager");
+  const empty = await service.create(manager, {
+    ...pattern,
+    options: [{ id: "only", label: "Only" }],
+    answerId: "only",
+    idempotencyKey: "choice-empty",
+  });
+  assert.equal(empty.ok, false);
+  const duplicate = await service.create(manager, {
+    ...pattern,
+    options: [
+      { id: "same", label: "One" },
+      { id: "same", label: "Two" },
+    ],
+    answerId: "same",
+    idempotencyKey: "choice-duplicate",
+  });
+  assert.equal(duplicate.ok, false);
+  const missing = await service.create(manager, {
+    ...pattern,
+    answerId: "not-listed",
+    idempotencyKey: "choice-missing",
+  });
+  assert.equal(missing.ok, false);
+  const blank = await service.create(manager, {
+    ...pattern,
+    options: [
+      { id: "one", label: "   " },
+      { id: "two", label: "Two" },
+    ],
+    answerId: "two",
+    idempotencyKey: "choice-blank",
+  });
+  assert.equal(blank.ok, false);
+  const mixed = await service.create(manager, {
+    zone: "mystery",
+    title: "Legacy with a prompt",
+    answerId: "pencil",
+    prompt: "This does not belong on a legacy draft.",
+    idempotencyKey: "choice-mixed",
+  });
+  assert.equal(mixed.ok, false);
+  const legacy = await service.create(manager, {
+    zone: "puzzle",
+    title: "One word",
+    answerId: "north",
+    idempotencyKey: "choice-legacy",
+  });
+  assert.equal(legacy.ok && legacy.data.version.mechanic, undefined);
+  const created = await service.create(manager, { ...pattern, idempotencyKey: "choice-create" });
+  assert.equal(created.ok, true);
+  if (!created.ok) {
+    return;
+  }
+  assert.equal((await service.submit(manager, created.data.version.id, { revision: 1 })).ok, true);
+  assert.equal(
+    (
+      await service.approve(reviewer, created.data.version.id, {
+        revision: 2,
+        reason: "The gaps are clear.",
+      })
+    ).ok,
+    true,
+  );
+  const published = await service.publish(chief, created.data.version.id, {
+    revision: 3,
+    idempotencyKey: "choice-publish",
+  });
+  assert.equal(published.ok, true);
+  const live = await adapters.catalogue.findPublished(created.data.version.id);
+  const encoded = JSON.stringify(live);
+  assert.equal(live?.choice?.prompt, pattern.prompt);
+  assert.equal(live?.choice?.options.length, 4);
+  assert.equal(live?.choice?.hintCount, 2);
+  assert.equal(encoded.includes('"answerId"'), false);
+  assert.equal(encoded.includes(pattern.explanation), false);
+  assert.equal(encoded.includes("The gap grows"), false);
+  assert.equal(await adapters.catalogue.correctAnswerId(created.data.version.id), "forty-two");
+  const hidden = await service.get(operations, created.data.version.id);
+  assert.equal(hidden.ok && hidden.data.version.answerId, undefined);
+  assert.equal(hidden.ok && hidden.data.version.explanation, undefined);
+  assert.equal(hidden.ok && hidden.data.version.prompt, pattern.prompt);
+});

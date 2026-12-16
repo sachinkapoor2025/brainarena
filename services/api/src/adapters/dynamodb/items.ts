@@ -745,7 +745,8 @@ function isContentVersion(value: unknown): value is ContentVersion {
     contentStatuses.includes(status as (typeof contentStatuses)[number]) &&
     typeof zone === "string" &&
     zoneSlugs.includes(zone as (typeof zoneSlugs)[number]) &&
-    (value.review === null || isContentReview(value.review))
+    (value.review === null || isContentReview(value.review)) &&
+    validPlayableContent(value)
   );
 }
 
@@ -786,10 +787,88 @@ function isChallenge(value: unknown): value is PublishedChallenge {
   if (!isRecord(value)) {
     return false;
   }
+  if ("answerId" in value || "explanation" in value || "hints" in value) {
+    return false;
+  }
   return (
     value.publication === "published" &&
     typeof value.id === "string" &&
-    typeof value.title === "string"
+    typeof value.title === "string" &&
+    (!("choice" in value) || isPublicChoice(value.choice))
+  );
+}
+
+function validPlayableContent(value: Record<string, unknown>): boolean {
+  if (value.mechanic === undefined) {
+    return (
+      value.prompt === undefined &&
+      value.options === undefined &&
+      value.explanation === undefined &&
+      value.hints === undefined
+    );
+  }
+  if (
+    value.mechanic !== "choice" ||
+    typeof value.prompt !== "string" ||
+    value.prompt.length === 0
+  ) {
+    return false;
+  }
+  if (typeof value.explanation !== "string" || value.explanation.length === 0) {
+    return false;
+  }
+  if (!Array.isArray(value.options) || value.options.length < 2) {
+    return false;
+  }
+  const ids: string[] = [];
+  for (const option of value.options) {
+    if (
+      !isRecord(option) ||
+      typeof option.id !== "string" ||
+      option.id.length === 0 ||
+      typeof option.label !== "string" ||
+      option.label.length === 0
+    ) {
+      return false;
+    }
+    ids.push(option.id);
+  }
+  if (new Set(ids).size !== ids.length || !ids.includes(String(value.answerId))) {
+    return false;
+  }
+  if (value.hints === undefined) {
+    return true;
+  }
+  return (
+    Array.isArray(value.hints) &&
+    value.hints.length <= 2 &&
+    value.hints.every((hint) => typeof hint === "string" && hint.length > 0)
+  );
+}
+
+function isPublicChoice(value: unknown): boolean {
+  if (!isRecord(value) || value.mechanic !== "choice" || typeof value.prompt !== "string") {
+    return false;
+  }
+  if (
+    typeof value.hintCount !== "number" ||
+    !Number.isInteger(value.hintCount) ||
+    value.hintCount < 0 ||
+    value.hintCount > 2
+  ) {
+    return false;
+  }
+  if (!Array.isArray(value.options) || value.options.length < 2) {
+    return false;
+  }
+  return value.options.every(
+    (option) =>
+      isRecord(option) &&
+      typeof option.id === "string" &&
+      option.id.length > 0 &&
+      typeof option.label === "string" &&
+      option.label.length > 0 &&
+      !("answerId" in option),
   );
 }
 

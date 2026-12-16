@@ -6,6 +6,8 @@ import { Button } from "../../components/Button";
 import { FeedbackState } from "../../components/FeedbackState";
 import { TextField } from "../../components/TextField";
 import { TypeText } from "../../components/TypeText";
+import type { CatalogueChallenge } from "../../auth/player-auth-client";
+import { ChoicePlay } from "./ChoicePlay";
 import { findPlayableGame } from "./lantern-code";
 import { readPlaySnapshot, type PlaySnapshot } from "./play-progress";
 import { PuzzlePlay } from "./PuzzlePlay";
@@ -19,7 +21,7 @@ export function LiveChallenge({
   auth: PlayerAuthClient;
   onNavigate: (path: string) => void;
 }) {
-  const [title, setTitle] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<CatalogueChallenge | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [phase, setPhase] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function LiveChallenge({
       setBusy(false);
       return;
     }
-    setTitle(published.data.title);
+    setChallenge(published.data);
     setSnapshot(progress.data);
     setBusy(false);
   }, [auth, challengeId]);
@@ -116,7 +118,7 @@ export function LiveChallenge({
     setNotice("The server calculated these points.");
   }
 
-  if (busy && title === null) {
+  if (busy && challenge === null) {
     return (
       <FeedbackState
         kind="loading"
@@ -126,7 +128,7 @@ export function LiveChallenge({
       />
     );
   }
-  if (error !== null && title === null) {
+  if (error !== null && challenge === null) {
     return (
       <FeedbackState
         kind="error"
@@ -139,7 +141,7 @@ export function LiveChallenge({
       />
     );
   }
-  const game = findPlayableGame(title ?? "");
+  const game = findPlayableGame(challenge?.title ?? "");
   if (game !== null && snapshot !== null) {
     return (
       <PuzzlePlay
@@ -147,6 +149,19 @@ export function LiveChallenge({
         challengeId={challengeId}
         auth={auth}
         game={game}
+        initial={snapshot}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+  if (challenge?.choice !== undefined && snapshot !== null) {
+    return (
+      <ChoicePlay
+        key={challengeId}
+        challengeId={challengeId}
+        title={challenge.title}
+        choice={challenge.choice}
+        auth={auth}
         initial={snapshot}
         onNavigate={onNavigate}
       />
@@ -160,7 +175,7 @@ export function LiveChallenge({
         Published challenge
       </TypeText>
       <TypeText role="headlineLg" responsive>
-        {title ?? "Challenge"}
+        {challenge?.title ?? "Challenge"}
       </TypeText>
       {finished ? (
         <View style={{ gap: spacing.xs }}>

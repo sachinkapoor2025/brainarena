@@ -30,17 +30,38 @@ interface Review {
   at: string;
 }
 
+interface ChoiceOption {
+  id: string;
+  label: string;
+}
+
 interface Version {
   id: string;
   version: number;
   zone: Zone;
   title: string;
-  answerId: string;
+  answerId?: string;
+  mechanic?: "choice";
+  prompt?: string;
+  options?: ChoiceOption[];
+  explanation?: string;
+  hints?: string[];
   status: Status;
   authorId: string;
   submittedAt: string | null;
   review: Review | null;
   publishedAt: string | null;
+}
+
+interface DraftFields {
+  zone: Zone;
+  title: string;
+  answerId: string;
+  mechanic?: "choice";
+  prompt?: string;
+  options?: ChoiceOption[];
+  explanation?: string;
+  hints?: string[];
 }
 
 interface ContentRecord {
@@ -361,6 +382,14 @@ function ContentDetail({
           challenge until a super admin publishes an approved version.
         </p>
         <p>The answer key stays on the server and is not part of the public challenge.</p>
+        {version.mechanic === "choice" && version.prompt !== undefined ? (
+          <p>Question: {version.prompt}</p>
+        ) : null}
+        {version.options?.map((option) => (
+          <p key={option.id}>
+            {option.label} ({option.id})
+          </p>
+        ))}
         {version.answerId === undefined ? (
           <p>This role cannot read the stored answer id.</p>
         ) : (
@@ -387,7 +416,7 @@ function ContentDetail({
           key={record.revision}
           title="Edit draft"
           submitLabel="Save draft"
-          initial={{ zone: version.zone, title: version.title, answerId: version.answerId }}
+          initial={draftInitial(version)}
           onSubmit={async (fields) => {
             const result = await studio<ContentRecord>(`/${version.id}`, {
               method: "PATCH",
@@ -460,7 +489,7 @@ function ContentDetail({
           key={`next-${String(record.revision)}`}
           title="Open the next version"
           submitLabel="Open draft"
-          initial={{ zone: version.zone, title: version.title, answerId: version.answerId }}
+          initial={draftInitial(version)}
           onSubmit={async (fields) => {
             const result = await studio<ContentRecord>(`/${version.id}/versions`, {
               method: "POST",
@@ -491,6 +520,23 @@ function ContentDetail({
   );
 }
 
+function draftInitial(version: Version): DraftFields {
+  return {
+    zone: version.zone,
+    title: version.title,
+    answerId: version.answerId ?? "",
+    ...(version.mechanic === "choice"
+      ? {
+          mechanic: "choice" as const,
+          prompt: version.prompt,
+          options: version.options,
+          explanation: version.explanation,
+          hints: version.hints,
+        }
+      : {}),
+  };
+}
+
 function DraftForm({
   title,
   submitLabel,
@@ -499,21 +545,60 @@ function DraftForm({
 }: {
   title: string;
   submitLabel: string;
-  initial?: { zone: Zone; title: string; answerId: string };
-  onSubmit: (fields: { zone: Zone; title: string; answerId: string }) => Promise<void>;
+  initial?: DraftFields;
+  onSubmit: (fields: DraftFields) => Promise<void>;
 }) {
   const [zone, setZone] = useState<Zone>(initial?.zone ?? "mystery");
+  const [mechanic, setMechanic] = useState<"token" | "choice">(
+    initial?.mechanic === "choice" ? "choice" : "token",
+  );
   const [draftTitle, setDraftTitle] = useState(initial?.title ?? "");
   const [answerId, setAnswerId] = useState(initial?.answerId ?? "");
+  const [prompt, setPrompt] = useState(initial?.prompt ?? "");
+  const [explanation, setExplanation] = useState(initial?.explanation ?? "");
+  const [hintOne, setHintOne] = useState(initial?.hints?.[0] ?? "");
+  const [hintTwo, setHintTwo] = useState(initial?.hints?.[1] ?? "");
+  const [options, setOptions] = useState<ChoiceOption[]>(
+    initial?.options !== undefined && initial.options.length >= 2
+      ? initial.options.map((option) => ({ ...option }))
+      : [
+          { id: "", label: "" },
+          { id: "", label: "" },
+        ],
+  );
   return (
     <form
       className="studio-form"
       onSubmit={(event) => {
         event.preventDefault();
-        void onSubmit({ zone, title: draftTitle, answerId });
+        if (mechanic === "token") {
+          void onSubmit({ zone, title: draftTitle, answerId });
+          return;
+        }
+        const hints = [hintOne.trim(), hintTwo.trim()].filter((hint) => hint.length > 0);
+        void onSubmit({
+          mechanic: "choice",
+          zone,
+          title: draftTitle,
+          answerId,
+          prompt,
+          options,
+          explanation,
+          ...(hints.length > 0 ? { hints } : {}),
+        });
       }}
     >
       <h2>{title}</h2>
+      <label>
+        Mechanic
+        <select
+          value={mechanic}
+          onChange={(event) => setMechanic(event.target.value === "choice" ? "choice" : "token")}
+        >
+          <option value="token">Answer id</option>
+          <option value="choice">Multiple choice</option>
+        </select>
+      </label>
       <label>
         Zone
         <select value={zone} onChange={(event) => setZone(event.target.value as Zone)}>
@@ -532,13 +617,96 @@ function DraftForm({
           required
         />
       </label>
-      <label>
-        Answer id
-        <input value={answerId} onChange={(event) => setAnswerId(event.target.value)} required />
-      </label>
+      {mechanic === "choice" ? (
+        <>
+          <label>
+            Question
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} required />
+          </label>
+          {options.map((option, index) => (
+            <fieldset key={index}>
+              <legend>Option {index + 1}</legend>
+              <label>
+                Option id
+                <input
+                  value={option.id}
+                  onChange={(event) => updateOption(index, { ...option, id: event.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Label
+                <input
+                  value={option.label}
+                  onChange={(event) =>
+                    updateOption(index, { ...option, label: event.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`${title}-correct`}
+                  checked={answerId === option.id && option.id.length > 0}
+                  onChange={() => setAnswerId(option.id)}
+                />
+                Correct answer
+              </label>
+              {options.length > 2 ? (
+                <button type="button" onClick={() => removeOption(index)}>
+                  Remove option
+                </button>
+              ) : null}
+            </fieldset>
+          ))}
+          {options.length < 8 ? (
+            <button type="button" onClick={() => setOptions([...options, { id: "", label: "" }])}>
+              Add option
+            </button>
+          ) : null}
+          <label>
+            Explanation
+            <textarea
+              value={explanation}
+              onChange={(event) => setExplanation(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Hint 1
+            <input value={hintOne} onChange={(event) => setHintOne(event.target.value)} />
+          </label>
+          <label>
+            Hint 2
+            <input value={hintTwo} onChange={(event) => setHintTwo(event.target.value)} />
+          </label>
+        </>
+      ) : (
+        <label>
+          Answer id
+          <input value={answerId} onChange={(event) => setAnswerId(event.target.value)} required />
+        </label>
+      )}
       <button type="submit">{submitLabel}</button>
     </form>
   );
+
+  function updateOption(index: number, next: ChoiceOption): void {
+    const current = options[index];
+    if (current !== undefined && current.id === answerId) {
+      setAnswerId(next.id);
+    }
+    setOptions(options.map((option, optionIndex) => (optionIndex === index ? next : option)));
+  }
+
+  function removeOption(index: number): void {
+    const removed = options[index];
+    if (removed !== undefined && removed.id === answerId) {
+      setAnswerId("");
+    }
+    setOptions(options.filter((_, optionIndex) => optionIndex !== index));
+  }
 }
 
 function ReviewForm({

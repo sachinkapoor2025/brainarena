@@ -9,6 +9,7 @@ test("the lantern code is the published puzzle and other titles stay plain chall
   assert.equal(game?.title, "The Lantern Code");
   assert.equal(game?.zone, "puzzle");
   assert.equal(findPlayableGame("DEV test: name the writing tool that uses graphite"), null);
+  assert.equal(findPlayableGame("The Missing Pattern"), null);
   assert.equal(lanternCode.stages.length, 3);
   assert.equal(lanternCode.hints.length, 2);
   for (const stage of lanternCode.stages) {

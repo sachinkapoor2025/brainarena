@@ -217,7 +217,7 @@ Zone counts and zone points already stored for the player stay in place. The gue
 | --- | --- |
 | Read challenge | `GET /challenges/:challengeId` |
 | Auth | `guest_or_player` |
-| Response | `PublishedChallenge`. The solution is not in this response. |
+| Response | `PublishedChallenge`. A choice challenge also includes the question, public option ids and labels, and a hint count. The correct option id, hint text, and explanation are not in this response. |
 | Service | `challenge-attempt-service`. The answer key stays on the catalogue adapter. |
 
 |  |  |
@@ -239,7 +239,7 @@ Zone counts and zone points already stored for the player stay in place. The gue
 | Auth | `session_owner` |
 | Idempotency | Required on each |
 | Bodies | Answer uses `answerSubmissionSchema`. Hint, reveal, and complete use `idempotencySchema`. |
-| Rules | The server decides correctness, hint count, and the award. Client `finalScore`, `score`, `rankedAward`, and `correct` fail validation. The third hint is `hint_limit`. A second ranked award is `duplicate_award`. Reveal, replay, and practice award 0. |
+| Rules | The server decides correctness, hint count, and the award. Client `finalScore`, `score`, `rankedAward`, and `correct` fail validation. A choice answer must be one of the published option ids. The third hint is `hint_limit`. A second ranked award is `duplicate_award`. Reveal, replay, and practice award 0. Hint text and the explanation are returned only after the player uses a hint, reveals, or completes. |
 | Response | The updated session. Completion of a ranked solve also returns a `ScoreAward` that must satisfy `scoreAwardSchema`. |
 | Service | `challenge-attempt-service`, using `@brainarena/game-engine` |
 

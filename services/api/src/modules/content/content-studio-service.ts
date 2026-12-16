@@ -216,9 +216,7 @@ async function createDraft(
   }
   const hash = requestHash("content_create", {
     actorId: actor.subject,
-    zone: parsed.data.zone,
-    title: parsed.data.title,
-    answerId: parsed.data.answerId,
+    ...playableHash(parsed.data),
   });
   const gate = await claimIdempotency(
     deps.idempotency,
@@ -236,20 +234,23 @@ async function createDraft(
   if (!now.ok) {
     return now;
   }
-  const version: ContentVersion = {
-    id: deps.ids.next("content"),
-    version: 1,
-    zone: parsed.data.zone,
-    title: parsed.data.title,
-    answerId: parsed.data.answerId,
-    status: "draft",
-    authorId: actor.subject,
-    createdAt: now.data,
-    updatedAt: now.data,
-    submittedAt: null,
-    review: null,
-    publishedAt: null,
-  };
+  const version = playableVersion(
+    {
+      id: deps.ids.next("content"),
+      version: 1,
+      zone: parsed.data.zone,
+      title: parsed.data.title,
+      answerId: parsed.data.answerId,
+      status: "draft",
+      authorId: actor.subject,
+      createdAt: now.data,
+      updatedAt: now.data,
+      submittedAt: null,
+      review: null,
+      publishedAt: null,
+    },
+    parsed.data,
+  );
   const audit = auditFor(deps, "content_draft_created", actor.subject, now.data);
   if (!audit.ok) {
     return audit;
@@ -301,13 +302,16 @@ async function saveDraft(
   if (!now.ok) {
     return now;
   }
-  const version: ContentVersion = {
-    ...current.version,
-    zone: parsed.data.zone,
-    title: parsed.data.title,
-    answerId: parsed.data.answerId,
-    updatedAt: now.data,
-  };
+  const version = playableVersion(
+    {
+      ...stripPlayable(current.version),
+      zone: parsed.data.zone,
+      title: parsed.data.title,
+      answerId: parsed.data.answerId,
+      updatedAt: now.data,
+    },
+    parsed.data,
+  );
   return writeUpdate(deps, actor, current, version, "content_draft_saved", now.data);
 }
 
@@ -452,9 +456,7 @@ async function openNextVersion(
     actorId: actor.subject,
     id,
     version: current.version.version + 1,
-    zone: parsed.data.zone,
-    title: parsed.data.title,
-    answerId: parsed.data.answerId,
+    ...playableHash(parsed.data),
   });
   const gate = await claimIdempotency(
     deps.idempotency,
@@ -481,20 +483,23 @@ async function openNextVersion(
   if (!now.ok) {
     return now;
   }
-  const version: ContentVersion = {
-    id,
-    version: current.version.version + 1,
-    zone: parsed.data.zone,
-    title: parsed.data.title,
-    answerId: parsed.data.answerId,
-    status: "draft",
-    authorId: actor.subject,
-    createdAt: now.data,
-    updatedAt: now.data,
-    submittedAt: null,
-    review: null,
-    publishedAt: null,
-  };
+  const version = playableVersion(
+    {
+      id,
+      version: current.version.version + 1,
+      zone: parsed.data.zone,
+      title: parsed.data.title,
+      answerId: parsed.data.answerId,
+      status: "draft",
+      authorId: actor.subject,
+      createdAt: now.data,
+      updatedAt: now.data,
+      submittedAt: null,
+      review: null,
+      publishedAt: null,
+    },
+    parsed.data,
+  );
   const audit = auditFor(deps, "content_version_opened", actor.subject, now.data);
   if (!audit.ok) {
     return audit;
@@ -577,13 +582,7 @@ async function publishContent(
     publishedAt: now.data,
     updatedAt: now.data,
   };
-  const challenge: PublishedChallenge = {
-    id: version.id,
-    zone: version.zone,
-    version: version.version,
-    publication: "published",
-    title: version.title,
-  };
+  const challenge = publishedChallenge(version);
   const audit = auditFor(deps, "content_published", actor.subject, now.data);
   if (!audit.ok) {
     return audit;
@@ -688,7 +687,12 @@ function presentRecord(actor: ContentActor, record: ContentRecord): ContentReadR
   if (mayReadAnswer(actor, record.version)) {
     return record;
   }
-  const { answerId: _answerId, ...version } = record.version;
+  const {
+    answerId: _answerId,
+    explanation: _explanation,
+    hints: _hints,
+    ...version
+  } = record.version;
   return { revision: record.revision, version };
 }
 
@@ -791,6 +795,21 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
   if (field === "answerId") {
     return "Enter an answer id.";
   }
+  if (field === "prompt") {
+    return "Enter a question.";
+  }
+  if (field === "options") {
+    return "Enter at least two options.";
+  }
+  if (field === "explanation") {
+    return "Enter an explanation.";
+  }
+  if (field === "hints") {
+    return "A hint cannot be the correct option.";
+  }
+  if (field === "mechanic") {
+    return "Legacy content has one answer id.";
+  }
   if (field === "reason") {
     return "A rejection reason is required.";
   }
@@ -804,6 +823,91 @@ function validationMessage(error: { issues: readonly { path: readonly PropertyKe
     return "The content filter is not valid.";
   }
   return "The request is not valid.";
+}
+
+interface PlayableDraft {
+  readonly mechanic?: "choice";
+  readonly zone: ContentVersion["zone"];
+  readonly title: string;
+  readonly prompt?: string;
+  readonly options?: ContentVersion["options"];
+  readonly answerId: string;
+  readonly explanation?: string;
+  readonly hints?: readonly string[];
+}
+
+function playableHash(draft: PlayableDraft): PlayableDraft {
+  return {
+    zone: draft.zone,
+    title: draft.title,
+    answerId: draft.answerId,
+    ...(draft.mechanic === "choice"
+      ? {
+          mechanic: "choice" as const,
+          prompt: draft.prompt,
+          options: draft.options,
+          explanation: draft.explanation,
+          hints: draft.hints ?? [],
+        }
+      : {}),
+  };
+}
+
+function stripPlayable(version: ContentVersion): ContentVersion {
+  const {
+    mechanic: _mechanic,
+    prompt: _prompt,
+    options: _options,
+    explanation: _explanation,
+    hints: _hints,
+    ...rest
+  } = version;
+  return rest;
+}
+
+function playableVersion(version: ContentVersion, draft: PlayableDraft): ContentVersion {
+  if (
+    draft.mechanic !== "choice" ||
+    draft.prompt === undefined ||
+    draft.options === undefined ||
+    draft.explanation === undefined
+  ) {
+    return version;
+  }
+  return {
+    ...version,
+    mechanic: "choice",
+    prompt: draft.prompt,
+    options: draft.options,
+    explanation: draft.explanation,
+    ...(draft.hints !== undefined && draft.hints.length > 0 ? { hints: draft.hints } : {}),
+  };
+}
+
+function publishedChallenge(version: ContentVersion): PublishedChallenge {
+  const challenge: PublishedChallenge = {
+    id: version.id,
+    zone: version.zone,
+    version: version.version,
+    publication: "published",
+    title: version.title,
+  };
+  if (
+    version.mechanic !== "choice" ||
+    version.prompt === undefined ||
+    version.options === undefined
+  ) {
+    return challenge;
+  }
+  return {
+    ...challenge,
+    choice: {
+      mechanic: "choice",
+      prompt: version.prompt,
+      options: version.options.map((option) => ({ id: option.id, label: option.label })),
+      hintCount: version.hints?.length ?? 0,
+    },
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

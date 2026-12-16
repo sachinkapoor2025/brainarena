@@ -54,6 +54,8 @@ export interface ChallengeAttemptServiceDeps {
 export interface AttemptView {
   readonly session: StoredChallengeSession;
   readonly award: ScoreAward | null;
+  readonly hintText?: string | null;
+  readonly explanation?: string | null;
 }
 
 interface AttemptCommand {
@@ -89,9 +91,7 @@ export function createChallengeAttemptService(deps: ChallengeAttemptServiceDeps)
       return answerAttempt(deps, input);
     },
     hint(input: AttemptCommand): Promise<ServiceResult<AttemptView>> {
-      return mutate(deps, input, "hint", async (session) =>
-        applyCommand(session, { type: "use_hint" }),
-      );
+      return hintAttempt(deps, input);
     },
     reveal(input: AttemptCommand): Promise<ServiceResult<AttemptView>> {
       return finish(deps, input, "reveal", { type: "reveal" });
@@ -189,11 +189,18 @@ async function answerAttempt(
   deps: ChallengeAttemptServiceDeps,
   input: AttemptCommand & { readonly answerId: string },
 ): Promise<ServiceResult<AttemptView>> {
+  const owned = await loadOwned(deps, input.actor, input.sessionId);
+  if (!owned.ok) {
+    return owned;
+  }
+  const pinned = await pinnedPlay(deps, owned.data.session);
+  if (pinned === null) {
+    return serviceError("not_found", "The published version for this attempt is not available.");
+  }
+  if (pinned.optionIds !== null && !pinned.optionIds.includes(input.answerId)) {
+    return serviceError("validation_error", "Choose one of the options.");
+  }
   return mutate(deps, input, "answer", async (session) => {
-    const pinned = await pinnedPublished(deps, session);
-    if (pinned === null) {
-      return serviceError("not_found", "The published version for this attempt is not available.");
-    }
     const answerId = pinned.answerId;
     const reduced = applyCommand(session, {
       type: "submit_answer",
@@ -394,7 +401,25 @@ async function finish(
   if (!remembered.ok) {
     return remembered;
   }
-  return { ok: true, data: { session: reduced.data.session, award: scored.award } };
+  return {
+    ok: true,
+    data: await withExplanation(deps, { session: reduced.data.session, award: scored.award }),
+  };
+}
+
+async function hintAttempt(
+  deps: ChallengeAttemptServiceDeps,
+  input: AttemptCommand,
+): Promise<ServiceResult<AttemptView>> {
+  const hinted = await mutate(deps, input, "hint", (session) =>
+    applyCommand(session, { type: "use_hint" }),
+  );
+  if (!hinted.ok) {
+    return hinted;
+  }
+  const pinned = await pinnedPlay(deps, hinted.data.session);
+  const hintText = pinned?.hints[hinted.data.session.hintsUsed - 1] ?? null;
+  return { ok: true, data: { ...hinted.data, hintText } };
 }
 
 async function publishedChallenge(
@@ -433,7 +458,7 @@ async function loadOwned(
     return serviceError("session_expired", "The unfinished challenge has expired.");
   }
   if (session.phase === "completed" || session.phase === "revealed") {
-    return { ok: true, data: { session, award: null } };
+    return { ok: true, data: await withExplanation(deps, { session, award: null }) };
   }
   return { ok: true, data: { session, award: null } };
 }
@@ -456,7 +481,7 @@ async function loadScored(
   if (!remembered.ok) {
     return remembered;
   }
-  return { ok: true, data: { session: stored, award: visible } };
+  return { ok: true, data: await withExplanation(deps, { session: stored, award: visible }) };
 }
 
 async function rememberGuestPoints(
@@ -597,17 +622,33 @@ async function findTransferredAward(
   return null;
 }
 
+interface PinnedPlay {
+  readonly answerId: string;
+  readonly zone: ZoneSlug;
+  readonly optionIds: readonly string[] | null;
+  readonly hints: readonly string[];
+  readonly explanation: string | null;
+}
+
 async function pinnedPublished(
   deps: ChallengeAttemptServiceDeps,
   session: StoredChallengeSession,
 ): Promise<{ readonly answerId: string; readonly zone: ZoneSlug } | null> {
+  const pinned = await pinnedPlay(deps, session);
+  return pinned === null ? null : { answerId: pinned.answerId, zone: pinned.zone };
+}
+
+async function pinnedPlay(
+  deps: ChallengeAttemptServiceDeps,
+  session: StoredChallengeSession,
+): Promise<PinnedPlay | null> {
   const stored = await deps.content.find(session.challengeId, session.challengeVersion);
   if (
     stored !== null &&
     stored.version.status === "published" &&
     stored.version.version === session.challengeVersion
   ) {
-    return { answerId: stored.version.answerId, zone: stored.version.zone };
+    return playFromVersion(stored.version);
   }
   const live = await deps.catalogue.findPublished(session.challengeId);
   if (live === null || live.version !== session.challengeVersion) {
@@ -617,7 +658,45 @@ async function pinnedPublished(
   if (answerId === null) {
     return null;
   }
-  return { answerId, zone: live.zone };
+  return {
+    answerId,
+    zone: live.zone,
+    optionIds: live.choice?.options.map((option) => option.id) ?? null,
+    hints: [],
+    explanation: null,
+  };
+}
+
+function playFromVersion(version: {
+  readonly answerId: string;
+  readonly zone: ZoneSlug;
+  readonly mechanic?: "choice";
+  readonly options?: readonly { readonly id: string }[];
+  readonly hints?: readonly string[];
+  readonly explanation?: string;
+}): PinnedPlay {
+  return {
+    answerId: version.answerId,
+    zone: version.zone,
+    optionIds:
+      version.mechanic === "choice" ? (version.options?.map((option) => option.id) ?? []) : null,
+    hints: version.hints ?? [],
+    explanation: version.explanation ?? null,
+  };
+}
+
+async function withExplanation(
+  deps: ChallengeAttemptServiceDeps,
+  view: AttemptView,
+): Promise<AttemptView> {
+  if (view.session.phase !== "revealed" && view.session.phase !== "completed") {
+    return view;
+  }
+  const pinned = await pinnedPlay(deps, view.session);
+  if (pinned?.explanation === null || pinned?.explanation === undefined) {
+    return view;
+  }
+  return { ...view, explanation: pinned.explanation };
 }
 
 function rejectSuppliedSchedule(

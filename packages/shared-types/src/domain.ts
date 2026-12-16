@@ -123,12 +123,22 @@ export interface ContentReview {
   readonly at: string;
 }
 
+export interface ChoiceOption {
+  readonly id: string;
+  readonly label: string;
+}
+
 export interface ContentVersion {
   readonly id: string;
   readonly version: number;
   readonly zone: ZoneSlug;
   readonly title: string;
   readonly answerId: string;
+  readonly mechanic?: "choice";
+  readonly prompt?: string;
+  readonly options?: readonly ChoiceOption[];
+  readonly explanation?: string;
+  readonly hints?: readonly string[];
   readonly status: ContentStatus;
   readonly authorId: string;
   readonly createdAt: string;
@@ -259,12 +269,20 @@ export interface MergeState {
   readonly achievementIds: readonly string[];
 }
 
+export interface PublishedChoice {
+  readonly mechanic: "choice";
+  readonly prompt: string;
+  readonly options: readonly ChoiceOption[];
+  readonly hintCount: number;
+}
+
 export interface PublishedChallenge {
   readonly id: string;
   readonly zone: ZoneSlug;
   readonly version: number;
   readonly publication: "published";
   readonly title: string;
+  readonly choice?: PublishedChoice;
 }
 
 export type SessionOwner =
