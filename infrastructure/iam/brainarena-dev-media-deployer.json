@@ -1,0 +1,118 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DevMediaBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:GetBucketCORS",
+        "s3:GetBucketLocation",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketTagging",
+        "s3:GetEncryptionConfiguration",
+        "s3:ListBucket",
+        "s3:PutBucketCORS",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketTagging",
+        "s3:PutEncryptionConfiguration"
+      ],
+      "Resource": "arn:aws:s3:::brainarena-dev-media-796174527529"
+    },
+    {
+      "Sid": "DevMediaBucketPolicy",
+      "Effect": "Allow",
+      "Action": ["s3:DeleteBucketPolicy", "s3:GetBucketPolicy", "s3:PutBucketPolicy"],
+      "Resource": "arn:aws:s3:::brainarena-dev-media-796174527529"
+    },
+    {
+      "Sid": "DevMediaFunctionReadUpdate",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:PublishFunction",
+        "cloudfront:UpdateFunction"
+      ],
+      "Resource": "arn:aws:cloudfront::796174527529:function/brainarena-dev-media-path",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    },
+    {
+      "Sid": "DevMediaFunctionTag",
+      "Effect": "Allow",
+      "Action": "cloudfront:TagResource",
+      "Resource": "arn:aws:cloudfront::796174527529:function/brainarena-dev-media-path",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "BrainArena",
+          "aws:RequestTag/Environment": "dev",
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    },
+    {
+      "Sid": "DevMediaFunctionUntag",
+      "Effect": "Allow",
+      "Action": "cloudfront:UntagResource",
+      "Resource": "arn:aws:cloudfront::796174527529:function/brainarena-dev-media-path",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    },
+    {
+      "Sid": "DevMediaDistributionReadUpdate",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:UpdateDistribution"
+      ],
+      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    },
+    {
+      "Sid": "DevMediaDistributionTag",
+      "Effect": "Allow",
+      "Action": "cloudfront:TagResource",
+      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "BrainArena",
+          "aws:RequestTag/Environment": "dev",
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    },
+    {
+      "Sid": "DevMediaDistributionUntag",
+      "Effect": "Allow",
+      "Action": "cloudfront:UntagResource",
+      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "BrainArena",
+          "aws:ResourceTag/Environment": "dev"
+        }
+      }
+    }
+  ]
+}

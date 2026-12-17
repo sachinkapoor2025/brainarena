@@ -10,5 +10,17 @@
   {
     "ParameterKey": "PushWorkerEnabled",
     "ParameterValue": "false"
+  },
+  {
+    "ParameterKey": "MediaEdgePhase",
+    "ParameterValue": "bucket"
+  },
+  {
+    "ParameterKey": "MediaOriginAccessControlId",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "MediaDistributionDomainName",
+    "ParameterValue": ""
   }
 ]

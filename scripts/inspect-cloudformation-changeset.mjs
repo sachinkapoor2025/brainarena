@@ -5,7 +5,6 @@ const allowedTypes = new Set([
   "AWS::ApiGatewayV2::Stage",
   "AWS::CloudFront::Distribution",
   "AWS::CloudFront::Function",
-  "AWS::CloudFront::OriginAccessControl",
   "AWS::CloudWatch::Alarm",
   "AWS::CloudWatch::Dashboard",
   "AWS::Cognito::UserPool",
@@ -79,6 +78,36 @@ export function inspectChangeSet(document, { stackName, stage }) {
   }
   for (const [key, value] of Object.entries(parameters)) {
     if (key === "Stage" || key === "EmailWorkerEnabled" || key === "PushWorkerEnabled") {
+      continue;
+    }
+    if (key === "MediaEdgePhase") {
+      if (value !== "bucket" && value !== "active") {
+        errors.push("Media edge import is an administrator change set, not a GitHub deployment.");
+      }
+      continue;
+    }
+    if (key === "MediaOriginAccessControlId") {
+      if (value !== "" && !/^E[A-Z0-9]+$/.test(value)) {
+        errors.push("Origin access control ID is not valid.");
+      }
+      if ((parameters.MediaEdgePhase ?? "bucket") === "bucket" && value !== "") {
+        errors.push("The bucket-only phase cannot select an origin access control.");
+      }
+      if (parameters.MediaEdgePhase === "active" && !/^E[A-Z0-9]+$/.test(value)) {
+        errors.push("The active media edge requires an origin access control ID.");
+      }
+      continue;
+    }
+    if (key === "MediaDistributionDomainName") {
+      if (value !== "" && !/^[a-z0-9.-]+\.cloudfront\.net$/.test(value)) {
+        errors.push("Media distribution domain is not valid.");
+      }
+      if ((parameters.MediaEdgePhase ?? "bucket") === "bucket" && value !== "") {
+        errors.push("The bucket-only phase cannot publish a distribution domain.");
+      }
+      if (parameters.MediaEdgePhase === "active" && !/^[a-z0-9.-]+\.cloudfront\.net$/.test(value)) {
+        errors.push("The active media edge requires the distribution domain.");
+      }
       continue;
     }
     if (noEchoParameters.has(key)) {
@@ -187,6 +216,19 @@ function selfTest() {
   enabled.Parameters[1].ParameterValue = "true";
   if (inspectChangeSet(enabled, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
     throw new Error("An enabled worker was accepted.");
+  }
+  const imported = structuredClone(safe);
+  imported.Parameters.push({ ParameterKey: "MediaEdgePhase", ParameterValue: "import" });
+  if (inspectChangeSet(imported, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
+    throw new Error("A GitHub deploy of the import phase was accepted.");
+  }
+  const originAccess = structuredClone(safe);
+  originAccess.Changes[0].ResourceChange.Action = "Add";
+  originAccess.Changes[0].ResourceChange.LogicalResourceId = "MediaOriginAccess";
+  originAccess.Changes[0].ResourceChange.ResourceType = "AWS::CloudFront::OriginAccessControl";
+  originAccess.Changes[0].ResourceChange.Replacement = "False";
+  if (inspectChangeSet(originAccess, { stackName: "brainarena-dev", stage: "dev" }).length === 0) {
+    throw new Error("An origin access control change was accepted.");
   }
 }
 

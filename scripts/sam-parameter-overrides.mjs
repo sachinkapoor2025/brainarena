@@ -1,6 +1,15 @@
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-const allowedKeys = ["Stage", "EmailWorkerEnabled", "PushWorkerEnabled"];
+const allowedKeys = [
+  "Stage",
+  "EmailWorkerEnabled",
+  "PushWorkerEnabled",
+  "MediaEdgePhase",
+  "MediaOriginAccessControlId",
+  "MediaDistributionDomainName",
+];
 
 export function parameterOverrides(file, stage) {
   const errors = [];
@@ -20,7 +29,7 @@ export function parameterOverrides(file, stage) {
   }
   const keys = params.map((entry) => entry?.ParameterKey);
   if (keys.length !== allowedKeys.length || new Set(keys).size !== keys.length) {
-    errors.push("Parameter file must contain only Stage and the two worker flags.");
+    errors.push("Parameter file keys do not match this deployment.");
   }
   for (const key of keys) {
     if (!allowedKeys.includes(key)) {
@@ -38,10 +47,26 @@ export function parameterOverrides(file, stage) {
   if (values.EmailWorkerEnabled !== "false" || values.PushWorkerEnabled !== "false") {
     errors.push("Email and push workers must stay disabled.");
   }
-  for (const key of allowedKeys) {
+  for (const key of ["Stage", "EmailWorkerEnabled", "PushWorkerEnabled"]) {
     const value = values[key];
     if (typeof value !== "string" || !/^[A-Za-z0-9]+$/.test(value)) {
       errors.push(`Parameter ${key} has an unsupported value.`);
+    }
+  }
+  if (values.MediaEdgePhase !== "bucket" && values.MediaEdgePhase !== "active") {
+    errors.push("Media edge import is an administrator change set, not a GitHub deployment.");
+  }
+  if (values.MediaEdgePhase === "bucket") {
+    if (values.MediaOriginAccessControlId !== "" || values.MediaDistributionDomainName !== "") {
+      errors.push("The bucket-only phase cannot select CloudFront resources.");
+    }
+  }
+  if (values.MediaEdgePhase === "active") {
+    if (!/^E[A-Z0-9]+$/.test(values.MediaOriginAccessControlId ?? "")) {
+      errors.push("The active media edge requires an origin access control ID.");
+    }
+    if (!/^[a-z0-9.-]+\.cloudfront\.net$/.test(values.MediaDistributionDomainName ?? "")) {
+      errors.push("The active media edge requires the distribution domain.");
     }
   }
   return {
@@ -56,12 +81,47 @@ function selfTest() {
   if (dev.errors.length > 0 || prod.errors.length > 0) {
     throw new Error("Parameter files were rejected.");
   }
-  if (dev.overrides.join(" ") !== "Stage=dev EmailWorkerEnabled=false PushWorkerEnabled=false") {
+  const bucketOverrides =
+    "EmailWorkerEnabled=false PushWorkerEnabled=false MediaEdgePhase=bucket MediaOriginAccessControlId= MediaDistributionDomainName=";
+  if (dev.overrides.join(" ") !== `Stage=dev ${bucketOverrides}`) {
     throw new Error("DEV overrides do not match dev.json.");
   }
-  if (prod.overrides.join(" ") !== "Stage=prod EmailWorkerEnabled=false PushWorkerEnabled=false") {
+  if (prod.overrides.join(" ") !== `Stage=prod ${bucketOverrides}`) {
     throw new Error("PROD overrides do not match prod.json.");
   }
+  const importFile = path.join(os.tmpdir(), "brainarena-media-edge-phase.json");
+  fs.writeFileSync(
+    importFile,
+    JSON.stringify([
+      { ParameterKey: "Stage", ParameterValue: "dev" },
+      { ParameterKey: "EmailWorkerEnabled", ParameterValue: "false" },
+      { ParameterKey: "PushWorkerEnabled", ParameterValue: "false" },
+      { ParameterKey: "MediaEdgePhase", ParameterValue: "import" },
+      { ParameterKey: "MediaOriginAccessControlId", ParameterValue: "E1EXAMPLE" },
+      { ParameterKey: "MediaDistributionDomainName", ParameterValue: "" },
+    ]),
+  );
+  if (parameterOverrides(importFile, "dev").errors.length === 0) {
+    throw new Error("The import phase was accepted for GitHub deployment.");
+  }
+  fs.writeFileSync(
+    importFile,
+    JSON.stringify([
+      { ParameterKey: "Stage", ParameterValue: "dev" },
+      { ParameterKey: "EmailWorkerEnabled", ParameterValue: "false" },
+      { ParameterKey: "PushWorkerEnabled", ParameterValue: "false" },
+      { ParameterKey: "MediaEdgePhase", ParameterValue: "active" },
+      { ParameterKey: "MediaOriginAccessControlId", ParameterValue: "E1EXAMPLE" },
+      {
+        ParameterKey: "MediaDistributionDomainName",
+        ParameterValue: "d111111abcdef8.cloudfront.net",
+      },
+    ]),
+  );
+  if (parameterOverrides(importFile, "dev").errors.length !== 0) {
+    throw new Error("The active media edge was rejected.");
+  }
+  fs.unlinkSync(importFile);
   const swapped = parameterOverrides("infrastructure/parameters/dev.json", "prod");
   if (swapped.errors.length === 0) {
     throw new Error("A DEV file was accepted for PROD.");

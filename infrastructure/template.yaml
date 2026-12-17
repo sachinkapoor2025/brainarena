@@ -121,6 +121,28 @@ Parameters:
     Type: String
     Default: ""
     Description: Web Push subject. All three web push parameters are required together.
+  MediaEdgePhase:
+    Type: String
+    Default: bucket
+    AllowedValues:
+      - bucket
+      - import
+      - active
+    Description: >
+      bucket deploys only the media bucket. import adds the existing function and
+      distribution so an administrator can import them. active also creates the bucket policy.
+  MediaOriginAccessControlId:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^E[A-Z0-9]+$"
+    Description: >
+      ID of the administrator-created origin access control. Empty during the bucket-only phase.
+  MediaDistributionDomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9.-]+\\.cloudfront\\.net$"
+    Description: >
+      Domain name of the imported distribution, without a scheme. Empty until that distribution exists.
 
 Rules:
   EmailActivationRequiresSmtp:
@@ -159,6 +181,23 @@ Rules:
             - !Not [!Equals [!Ref WebPushPrivateKey, ""]]
             - !Not [!Equals [!Ref WebPushSubject, ""]]
         AssertDescription: Push worker activation requires one complete provider configuration.
+  MediaEdgeRequiresOriginAccessControl:
+    RuleCondition: !Not [!Equals [!Ref MediaEdgePhase, bucket]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref MediaOriginAccessControlId, ""]]
+        AssertDescription: The media edge requires the administrator-created origin access control ID.
+  MediaEdgeActiveRequiresDistributionDomain:
+    RuleCondition: !Equals [!Ref MediaEdgePhase, active]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref MediaDistributionDomainName, ""]]
+        AssertDescription: The active media edge requires the distribution domain name.
+  MediaBucketPhaseHasNoEdge:
+    RuleCondition: !Equals [!Ref MediaEdgePhase, bucket]
+    Assertions:
+      - Assert: !Equals [!Ref MediaOriginAccessControlId, ""]
+        AssertDescription: The bucket-only phase does not attach an origin access control.
+      - Assert: !Equals [!Ref MediaDistributionDomainName, ""]
+        AssertDescription: The bucket-only phase does not publish a distribution domain.
 
 Conditions:
   Production: !Equals [!Ref Stage, prod]
@@ -196,6 +235,9 @@ Conditions:
   PushWorkerActive: !And
     - !Equals [!Ref PushWorkerEnabled, "true"]
     - !Condition PushProviderConfigured
+  ImportMediaEdge: !Not [!Equals [!Ref MediaEdgePhase, bucket]]
+  AttachMediaBucketPolicy: !Equals [!Ref MediaEdgePhase, active]
+  HasMediaDistributionDomain: !Not [!Equals [!Ref MediaDistributionDomainName, ""]]
 
 Resources:
   AppTable:
@@ -426,7 +468,10 @@ Resources:
           BRAINARENA_EMAIL_QUEUE_URL: !Ref EmailQueue
           BRAINARENA_PUSH_QUEUE_URL: !Ref PushQueue
           BRAINARENA_MEDIA_BUCKET: !Ref MediaBucket
-          BRAINARENA_MEDIA_CDN_URL: !Sub "https://${MediaDistribution.DomainName}"
+          BRAINARENA_MEDIA_CDN_URL: !If
+            - HasMediaDistributionDomain
+            - !Sub "https://${MediaDistributionDomainName}"
+            - ""
       Events:
         Root:
           Type: HttpApi
@@ -600,8 +645,8 @@ Resources:
 
   MediaBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: !If [Production, Retain, Delete]
-    UpdateReplacePolicy: !If [Production, Retain, Delete]
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub "brainarena-${Stage}-media-${AWS::AccountId}"
       PublicAccessBlockConfiguration:
@@ -628,16 +673,11 @@ Resources:
               - content-type
               - content-length
             MaxAge: 300
-  MediaOriginAccess:
-    Type: AWS::CloudFront::OriginAccessControl
-    Properties:
-      OriginAccessControlConfig:
-        Name: !Sub "brainarena-${Stage}-media"
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
   MediaPathFunction:
     Type: AWS::CloudFront::Function
+    Condition: ImportMediaEdge
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: !Sub "brainarena-${Stage}-media-path"
       AutoPublish: true
@@ -659,6 +699,9 @@ Resources:
           Value: !Ref Stage
   MediaDistribution:
     Type: AWS::CloudFront::Distribution
+    Condition: ImportMediaEdge
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       DistributionConfig:
         Enabled: true
@@ -668,7 +711,8 @@ Resources:
         Origins:
           - Id: media
             DomainName: !GetAtt MediaBucket.RegionalDomainName
-            OriginAccessControlId: !GetAtt MediaOriginAccess.Id
+            # Administrator-created origin access control: s3, SigningBehavior always, SigningProtocol sigv4.
+            OriginAccessControlId: !Ref MediaOriginAccessControlId
             S3OriginConfig:
               OriginAccessIdentity: ""
         DefaultCacheBehavior:
@@ -694,6 +738,7 @@ Resources:
           Value: !Ref Stage
   MediaBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Condition: AttachMediaBucketPolicy
     Properties:
       Bucket: !Ref MediaBucket
       PolicyDocument:
@@ -1168,4 +1213,5 @@ Outputs:
   MediaBucketName:
     Value: !Ref MediaBucket
   MediaCdnUrl:
-    Value: !Sub "https://${MediaDistribution.DomainName}"
+    Condition: HasMediaDistributionDomain
+    Value: !Sub "https://${MediaDistributionDomainName}"
