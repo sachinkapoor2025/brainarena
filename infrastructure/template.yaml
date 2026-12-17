@@ -652,6 +652,11 @@ Resources:
           }
           return event.request;
         }
+      Tags:
+        - Key: Project
+          Value: BrainArena
+        - Key: Environment
+          Value: !Ref Stage
   MediaDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -682,6 +687,11 @@ Resources:
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt MediaPathFunction.FunctionARN
+      Tags:
+        - Key: Project
+          Value: BrainArena
+        - Key: Environment
+          Value: !Ref Stage
   MediaBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:

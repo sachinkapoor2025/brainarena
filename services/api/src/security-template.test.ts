@@ -50,6 +50,22 @@ test("roles trust only Lambda and stay inside this stack", () => {
   }
 });
 
+test("CloudFront media resources receive DEV-aware tags at creation", () => {
+  const mediaFunction = section(template, "  MediaPathFunction:", "  MediaDistribution:");
+  const distribution = section(template, "  MediaDistribution:", "  MediaBucketPolicy:");
+  const creationTags =
+    / {6}Tags:\n {8}- Key: Project\n {10}Value: BrainArena\n {8}- Key: Environment\n {10}Value: !Ref Stage\n/;
+  assert.match(mediaFunction, creationTags);
+  assert.match(distribution, creationTags);
+  assert.doesNotMatch(mediaFunction, /Environment:\s*"dev"|Environment:\s*dev/);
+  assert.doesNotMatch(distribution, /Environment:\s*"dev"|Environment:\s*dev/);
+  const table = section(template, "  AppTable:", "  AppTablePolicy:");
+  assert.match(table, /Key: Project\n {10}Value: brainarena/);
+  assert.match(table, /Key: Stage\n {10}Value: !Ref Stage/);
+  assert.doesNotMatch(section(template, "  MediaBucket:", "  MediaOriginAccess:"), /Tags:/);
+  assert.doesNotMatch(section(template, "  MediaOriginAccess:", "  MediaPathFunction:"), /Tags:/);
+});
+
 test("game images stay private until CloudFront serves a published path", () => {
   assert.match(template, /BlockPublicAcls: true/);
   assert.match(template, /RestrictPublicBuckets: true/);

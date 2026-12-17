@@ -14,6 +14,7 @@ export interface PublishedVariants {
   readonly desktopKey: string;
   readonly phoneUrl: string;
   readonly desktopUrl: string;
+  releaseCreated(): Promise<void>;
 }
 
 export interface MediaStore {

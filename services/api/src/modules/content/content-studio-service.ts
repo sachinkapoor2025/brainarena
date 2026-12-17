@@ -629,6 +629,7 @@ async function publishContent(
   const challenge = publishedChallenge(version, rendered.data.urls);
   const audit = auditFor(deps, "content_published", actor.subject, now.data);
   if (!audit.ok) {
+    await releaseCreated(rendered.data.releaseCreated);
     return audit;
   }
   const record: ContentRecord = { version, revision: current.revision + 1 };
@@ -646,6 +647,7 @@ async function publishContent(
       audit: audit.data,
     });
   } catch (error) {
+    await releaseCreated(rendered.data.releaseCreated);
     return persistenceResult(error);
   }
   return { ok: true, data: record };
@@ -1011,10 +1013,11 @@ async function publishVisualAsset(
   ServiceResult<{
     readonly asset?: ContentVersion["asset"];
     readonly urls?: { readonly phoneUrl: string; readonly desktopUrl: string };
+    readonly releaseCreated: () => Promise<void>;
   }>
 > {
   if (version.mechanic !== "visual") {
-    return { ok: true, data: {} };
+    return { ok: true, data: { releaseCreated: async () => {} } };
   }
   const asset = version.asset;
   if (asset === undefined) {
@@ -1056,8 +1059,17 @@ async function publishVisualAsset(
         desktopKey: published.data.desktopKey,
       },
       urls: { phoneUrl: published.data.phoneUrl, desktopUrl: published.data.desktopUrl },
+      releaseCreated: published.data.releaseCreated,
     },
   };
+}
+
+async function releaseCreated(release: () => Promise<void>): Promise<void> {
+  try {
+    await release();
+  } catch {
+    // The catalogue or audit failure remains the result returned to the caller.
+  }
 }
 
 async function receiveAsset(

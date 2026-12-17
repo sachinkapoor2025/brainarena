@@ -1,5 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { VisualSourceType } from "@brainarena/shared-types";
 import { VISUAL_MAX_BYTES } from "@brainarena/shared-types";
@@ -119,8 +124,13 @@ export function createS3MediaStore(input: {
         desktopKey,
         rendered.desktop.bytes,
       );
-      if (!phone || !desktop) {
-        return serviceError("conflict", "A published image for this version already exists.");
+      const created = [phone, desktop].flatMap((write) =>
+        write.outcome === "created" ? [{ key: write.key, etag: write.etag }] : [],
+      );
+      const failure = [phone, desktop].find((write) => write.outcome === "failed");
+      if (failure !== undefined && failure.outcome === "failed") {
+        await deleteCreated(client, input.bucket, created);
+        return serviceError("conflict", failureReason(failure.error));
       }
       return {
         ok: true,
@@ -129,20 +139,29 @@ export function createS3MediaStore(input: {
           desktopKey,
           phoneUrl: publicObjectUrl(input.cdnUrl, phoneKey),
           desktopUrl: publicObjectUrl(input.cdnUrl, desktopKey),
+          releaseCreated: async () => {
+            await deleteCreated(client, input.bucket, created);
+            created.length = 0;
+          },
         },
       };
     },
   };
 }
 
+type ImmutableWrite =
+  | { readonly outcome: "created"; readonly key: string; readonly etag: string | undefined }
+  | { readonly outcome: "present" }
+  | { readonly outcome: "failed"; readonly error: unknown };
+
 async function writeImmutable(
   client: S3Client,
   bucket: string,
   key: string,
   bytes: Buffer,
-): Promise<boolean> {
+): Promise<ImmutableWrite> {
   try {
-    await client.send(
+    const written = await client.send(
       new PutObjectCommand({
         Bucket: bucket,
         Key: key,
@@ -152,11 +171,40 @@ async function writeImmutable(
         IfNoneMatch: "*",
       }),
     );
-    return true;
+    return { outcome: "created", key, etag: written.ETag };
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
-    return name === "PreconditionFailed" || name === "ConditionalRequestConflict";
+    if (name === "PreconditionFailed" || name === "ConditionalRequestConflict") {
+      return { outcome: "present" };
+    }
+    return { outcome: "failed", error };
   }
+}
+
+async function deleteCreated(
+  client: S3Client,
+  bucket: string,
+  created: { key: string; etag: string | undefined }[],
+): Promise<void> {
+  for (const item of created) {
+    try {
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: bucket,
+          Key: item.key,
+          ...(item.etag === undefined ? {} : { IfMatch: item.etag }),
+        }),
+      );
+    } catch {
+      // A cleanup failure must not replace the publication error.
+    }
+  }
+}
+
+function failureReason(error: unknown): string {
+  return error instanceof Error && error.message.trim().length > 0
+    ? error.message
+    : "The published image could not be saved.";
 }
 
 async function bodyBytes(body: unknown): Promise<Buffer | null> {

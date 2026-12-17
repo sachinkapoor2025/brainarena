@@ -100,16 +100,33 @@ export class MemoryMediaStore implements MediaStore {
     }
     const phone = this.objects.get(phoneKey);
     const desktop = this.objects.get(desktopKey);
+    const created: string[] = [];
     if (phone === undefined) {
       this.objects.set(phoneKey, { bytes: Buffer.from(input.source), contentType: "image/webp" });
+      created.push(phoneKey);
     }
     if (desktop === undefined) {
-      this.objects.set(desktopKey, { bytes: Buffer.from(input.source), contentType: "image/webp" });
+      this.objects.set(desktopKey, {
+        bytes: Buffer.from(input.source),
+        contentType: "image/webp",
+      });
+      created.push(desktopKey);
     }
-    return { ok: true, data: this.urls(phoneKey, desktopKey) };
+    return {
+      ok: true,
+      data: {
+        ...this.urls(phoneKey, desktopKey),
+        releaseCreated: async () => {
+          for (const key of created) {
+            this.objects.delete(key);
+          }
+          created.length = 0;
+        },
+      },
+    };
   }
 
-  private urls(phoneKey: string, desktopKey: string): PublishedVariants {
+  private urls(phoneKey: string, desktopKey: string): Omit<PublishedVariants, "releaseCreated"> {
     return {
       phoneKey,
       desktopKey,
