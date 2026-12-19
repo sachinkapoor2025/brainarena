@@ -24,7 +24,22 @@ const mediaPolicy = JSON.parse(
   Statement: Array<{
     Action: string | string[];
     Resource: string | string[];
-    Condition?: { StringEquals?: Record<string, string> };
+    Condition?: {
+      StringEquals?: Record<string, string>;
+      "ForAllValues:StringEquals"?: Record<string, string[]>;
+      Null?: Record<string, string>;
+    };
+  }>;
+};
+const mediaBucketPolicy = JSON.parse(
+  readFileSync(
+    path.join(repoRoot, "infrastructure", "iam", "brainarena-github-deploy-media-bucket.json"),
+    "utf8",
+  ),
+) as {
+  Statement: Array<{
+    Action: string | string[];
+    Resource: string | string[];
   }>;
 };
 const parameterOverrides = readFileSync(
@@ -145,13 +160,21 @@ test("the public API and the player pool do not add a new trust path", () => {
   assert.match(packager, /\.endsWith\("\.pem"\)/);
 });
 
-test("the media bucket can deploy without the edge resources", () => {
+test("DEV media parameters activate the imported edge and keep the bucket retained", () => {
   assert.match(template, /MediaEdgePhase:\n {4}Type: String\n {4}Default: bucket/);
   assert.match(template, /ImportMediaEdge: !Not \[!Equals \[!Ref MediaEdgePhase, bucket\]\]/);
   assert.match(template, /AttachMediaBucketPolicy: !Equals \[!Ref MediaEdgePhase, active\]/);
   assert.match(devParameters, /"ParameterKey": "MediaEdgePhase"/);
-  assert.match(devParameters, /"ParameterValue": "bucket"/);
+  assert.match(devParameters, /"ParameterKey": "MediaEdgePhase",\s*"ParameterValue": "active"/);
   assert.match(devParameters, /"ParameterKey": "MediaOriginAccessControlId"/);
+  assert.match(
+    devParameters,
+    /"ParameterKey": "MediaOriginAccessControlId",\s*"ParameterValue": "EXTWPQOEW96DY"/,
+  );
+  assert.match(
+    devParameters,
+    /"ParameterKey": "MediaDistributionDomainName",\s*"ParameterValue": "d2xlep08612gzl\.cloudfront\.net"/,
+  );
   assert.match(parameterOverrides, /not a GitHub deployment/);
   const bucket = section(template, "  MediaBucket:", "  MediaPathFunction:");
   assert.match(bucket, /BucketName: !Sub "brainarena-\$\{Stage\}-media-\$\{AWS::AccountId\}"/);
@@ -168,7 +191,14 @@ test("production parameters stay bucket-only without a required media ID", () =>
   assert.match(prodParameters, /"ParameterKey": "MediaOriginAccessControlId"/);
   assert.doesNotMatch(prodParameters, /"ParameterValue": "E[A-Z0-9]+"/);
   assert.doesNotMatch(prodParameters, /cloudfront\.net/);
-  assert.doesNotMatch(devParameters, /cloudfront\.net/);
+  assert.match(
+    prodParameters,
+    /"ParameterKey": "MediaOriginAccessControlId",\s*"ParameterValue": ""/,
+  );
+  assert.match(
+    prodParameters,
+    /"ParameterKey": "MediaDistributionDomainName",\s*"ParameterValue": ""/,
+  );
 });
 
 test("the DEV media deployer policy cannot create or delete CloudFront resources", () => {
@@ -206,7 +236,7 @@ test("the DEV media deployer policy cannot create or delete CloudFront resources
   );
   assert.deepEqual(
     [...new Set(resources.filter((resource) => resource.includes(":distribution/")))],
-    ["arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID"],
+    ["arn:aws:cloudfront::796174527529:distribution/E2X74Z4Y8ISVXP"],
   );
   assert.deepEqual(
     resources.filter((resource) => resource.startsWith("arn:aws:s3:")),
@@ -228,7 +258,15 @@ test("the DEV media deployer policy cannot create or delete CloudFront resources
     false,
   );
   assert.equal(actions.includes("s3:DeleteBucket"), false);
+  assert.equal(actions.includes("s3:PutBucketPublicAccessBlock"), false);
+  assert.equal(actions.includes("s3:GetBucketPublicAccessBlock"), true);
+  assert.equal(actions.includes("cloudfront:UntagResource"), false);
   assert.equal(actions.includes("s3:DeleteBucketPolicy"), true);
+  const bucketActions = mediaBucketPolicy.Statement.flatMap((statement) =>
+    typeof statement.Action === "string" ? [statement.Action] : statement.Action,
+  );
+  assert.equal(bucketActions.includes("s3:PutBucketPublicAccessBlock"), false);
+  assert.equal(bucketActions.includes("s3:GetBucketPublicAccessBlock"), true);
   assert.equal(
     resources.some((resource) => resource.includes("brainarena-prod-media")),
     false,
@@ -237,17 +275,18 @@ test("the DEV media deployer policy cannot create or delete CloudFront resources
     const action =
       typeof statement.Action === "string" ? statement.Action : statement.Action.join(" ");
     const keys = Object.keys(statement.Condition?.StringEquals ?? {});
-    if (action.includes("UntagResource")) {
-      assert.equal(keys.includes("aws:RequestTag/Project"), false);
-      assert.equal(keys.includes("aws:RequestTag/Environment"), false);
-      assert.equal(keys.includes("aws:ResourceTag/Project"), true);
-      assert.equal(keys.includes("aws:ResourceTag/Environment"), true);
-    }
     if (action === "cloudfront:TagResource") {
       assert.equal(keys.includes("aws:RequestTag/Project"), true);
       assert.equal(keys.includes("aws:RequestTag/Environment"), true);
       assert.equal(keys.includes("aws:ResourceTag/Project"), true);
       assert.equal(keys.includes("aws:ResourceTag/Environment"), true);
+      assert.equal(statement.Condition?.StringEquals?.["aws:RequestTag/Project"], "BrainArena");
+      assert.equal(statement.Condition?.StringEquals?.["aws:RequestTag/Environment"], "dev");
+      assert.deepEqual(statement.Condition?.["ForAllValues:StringEquals"]?.["aws:TagKeys"], [
+        "Project",
+        "Environment",
+      ]);
+      assert.equal(statement.Condition?.Null?.["aws:TagKeys"], "false");
     }
     if (
       action.includes("UpdateFunction") ||

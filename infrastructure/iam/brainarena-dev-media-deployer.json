@@ -15,7 +15,6 @@
         "s3:ListBucket",
         "s3:PutBucketCORS",
         "s3:PutBucketOwnershipControls",
-        "s3:PutBucketPublicAccessBlock",
         "s3:PutBucketTagging",
         "s3:PutEncryptionConfiguration"
       ],
@@ -56,18 +55,12 @@
           "aws:RequestTag/Environment": "dev",
           "aws:ResourceTag/Project": "BrainArena",
           "aws:ResourceTag/Environment": "dev"
-        }
-      }
-    },
-    {
-      "Sid": "DevMediaFunctionUntag",
-      "Effect": "Allow",
-      "Action": "cloudfront:UntagResource",
-      "Resource": "arn:aws:cloudfront::796174527529:function/brainarena-dev-media-path",
-      "Condition": {
-        "StringEquals": {
-          "aws:ResourceTag/Project": "BrainArena",
-          "aws:ResourceTag/Environment": "dev"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": ["Project", "Environment"]
+        },
+        "Null": {
+          "aws:TagKeys": "false"
         }
       }
     },
@@ -80,7 +73,7 @@
         "cloudfront:ListTagsForResource",
         "cloudfront:UpdateDistribution"
       ],
-      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
+      "Resource": "arn:aws:cloudfront::796174527529:distribution/E2X74Z4Y8ISVXP",
       "Condition": {
         "StringEquals": {
           "aws:ResourceTag/Project": "BrainArena",
@@ -92,25 +85,19 @@
       "Sid": "DevMediaDistributionTag",
       "Effect": "Allow",
       "Action": "cloudfront:TagResource",
-      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
+      "Resource": "arn:aws:cloudfront::796174527529:distribution/E2X74Z4Y8ISVXP",
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/Project": "BrainArena",
           "aws:RequestTag/Environment": "dev",
           "aws:ResourceTag/Project": "BrainArena",
           "aws:ResourceTag/Environment": "dev"
-        }
-      }
-    },
-    {
-      "Sid": "DevMediaDistributionUntag",
-      "Effect": "Allow",
-      "Action": "cloudfront:UntagResource",
-      "Resource": "arn:aws:cloudfront::796174527529:distribution/PENDING_DEV_DISTRIBUTION_ID",
-      "Condition": {
-        "StringEquals": {
-          "aws:ResourceTag/Project": "BrainArena",
-          "aws:ResourceTag/Environment": "dev"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": ["Project", "Environment"]
+        },
+        "Null": {
+          "aws:TagKeys": "false"
         }
       }
     }

@@ -13,14 +13,14 @@
   },
   {
     "ParameterKey": "MediaEdgePhase",
-    "ParameterValue": "bucket"
+    "ParameterValue": "active"
   },
   {
     "ParameterKey": "MediaOriginAccessControlId",
-    "ParameterValue": ""
+    "ParameterValue": "EXTWPQOEW96DY"
   },
   {
     "ParameterKey": "MediaDistributionDomainName",
-    "ParameterValue": ""
+    "ParameterValue": "d2xlep08612gzl.cloudfront.net"
   }
 ]

@@ -94,32 +94,52 @@ function selfTest() {
   const devValues = Object.fromEntries(
     devFile.map((entry) => [entry.ParameterKey, entry.ParameterValue]),
   );
-  if (devValues.MediaEdgePhase !== "bucket") {
-    throw new Error("DEV media phase is not bucket-only.");
+  if (devValues.MediaEdgePhase !== "active") {
+    throw new Error("DEV media phase is not active.");
   }
-  if (devValues.MediaOriginAccessControlId !== "" || devValues.MediaDistributionDomainName !== "") {
-    throw new Error("DEV media identifiers are not empty.");
+  if (devValues.MediaOriginAccessControlId !== "EXTWPQOEW96DY") {
+    throw new Error("DEV origin access control ID is not the approved value.");
   }
-  const bucketOverrides = "EmailWorkerEnabled=false PushWorkerEnabled=false MediaEdgePhase=bucket";
-  if (dev.overrides.join(" ") !== `Stage=dev ${bucketOverrides}`) {
+  if (devValues.MediaDistributionDomainName !== "d2xlep08612gzl.cloudfront.net") {
+    throw new Error("DEV distribution domain is not the approved value.");
+  }
+  const activeOverrides =
+    "EmailWorkerEnabled=false PushWorkerEnabled=false MediaEdgePhase=active MediaOriginAccessControlId=EXTWPQOEW96DY MediaDistributionDomainName=d2xlep08612gzl.cloudfront.net";
+  if (dev.overrides.join(" ") !== `Stage=dev ${activeOverrides}`) {
     throw new Error("DEV overrides do not match dev.json.");
   }
   if (
     !dev.overrides.includes("Stage=dev") ||
     !dev.overrides.includes("EmailWorkerEnabled=false") ||
     !dev.overrides.includes("PushWorkerEnabled=false") ||
-    !dev.overrides.includes("MediaEdgePhase=bucket")
+    !dev.overrides.includes("MediaEdgePhase=active") ||
+    !dev.overrides.includes("MediaOriginAccessControlId=EXTWPQOEW96DY") ||
+    !dev.overrides.includes("MediaDistributionDomainName=d2xlep08612gzl.cloudfront.net")
   ) {
     throw new Error("DEV overrides dropped a required parameter.");
   }
-  if (dev.overrides.some((item) => item.startsWith("MediaOriginAccessControlId="))) {
-    throw new Error("Empty origin access control ID was not omitted.");
+  const prodFile = JSON.parse(fs.readFileSync("infrastructure/parameters/prod.json", "utf8"));
+  const prodValues = Object.fromEntries(
+    prodFile.map((entry) => [entry.ParameterKey, entry.ParameterValue]),
+  );
+  if (prodValues.MediaEdgePhase !== "bucket") {
+    throw new Error("PROD media phase is not bucket-only.");
   }
-  if (dev.overrides.some((item) => item.startsWith("MediaDistributionDomainName="))) {
-    throw new Error("Empty distribution domain was not omitted.");
+  if (
+    prodValues.MediaOriginAccessControlId !== "" ||
+    prodValues.MediaDistributionDomainName !== ""
+  ) {
+    throw new Error("PROD media identifiers are not empty.");
   }
+  const bucketOverrides = "EmailWorkerEnabled=false PushWorkerEnabled=false MediaEdgePhase=bucket";
   if (prod.overrides.join(" ") !== `Stage=prod ${bucketOverrides}`) {
     throw new Error("PROD overrides do not match prod.json.");
+  }
+  if (prod.overrides.some((item) => item.startsWith("MediaOriginAccessControlId="))) {
+    throw new Error("Empty PROD origin access control ID was not omitted.");
+  }
+  if (prod.overrides.some((item) => item.startsWith("MediaDistributionDomainName="))) {
+    throw new Error("Empty PROD distribution domain was not omitted.");
   }
   const importFile = path.join(os.tmpdir(), "brainarena-media-edge-phase.json");
   fs.writeFileSync(
