@@ -15,6 +15,7 @@ infrastructure/build/
 *.pem
 .env
 .env.local
+.env.production
 .env.*.local
 !.env.example
 npm-debug.log*

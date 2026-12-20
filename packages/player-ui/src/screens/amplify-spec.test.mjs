@@ -42,11 +42,19 @@ test("the Amplify spec publishes player and admin from their own app roots", () 
   equal(admin.includes("buildPath: /"), true);
   equal(admin.includes("npx pnpm install"), true);
   equal(admin.includes("cd ../.."), false);
+  equal(admin.includes("node scripts/amplify-admin-write-origin.mjs"), true);
+  equal(
+    admin.indexOf("node scripts/amplify-admin-write-origin.mjs") <
+      admin.indexOf("npx pnpm --filter @brainarena/admin-web... build"),
+    true,
+  );
   equal(admin.includes("npx pnpm --filter @brainarena/admin-web... build"), true);
   equal(admin.includes("node scripts/amplify-admin-link-next.mjs"), true);
+  equal(admin.includes("NEXT_PUBLIC_BRAINARENA_ADMIN_PUBLIC_ORIGIN"), false);
   equal(admin.includes("baseDirectory: apps/admin-web/.next"), true);
   equal(admin.includes("@brainarena/player-web"), false);
   equal(admin.includes("baseDirectory: dist"), false);
   equal(player.includes("buildPath:"), false);
   equal(player.includes("amplify-admin-link-next"), false);
+  equal(player.includes("amplify-admin-write-origin"), false);
 });

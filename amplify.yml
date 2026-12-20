@@ -25,6 +25,7 @@ applications:
             - npx pnpm install
         build:
           commands:
+            - node scripts/amplify-admin-write-origin.mjs
             - npx pnpm --filter @brainarena/admin-web... build && node scripts/amplify-admin-link-next.mjs
       artifacts:
         baseDirectory: apps/admin-web/.next
