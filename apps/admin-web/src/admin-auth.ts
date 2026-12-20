@@ -1,5 +1,6 @@
 import type { AdminRole } from "@brainarena/shared-types";
 import { authSignInSchema } from "@brainarena/shared-validation";
+import { pendingAdministratorAccess } from "./admin-register.ts";
 import { adminApiBase } from "./admin-api-base.ts";
 import {
   accessCookie,
@@ -83,7 +84,11 @@ export async function signInAdmin(input: {
   }
   const claims = readAccessTokenClaims(token.accessToken);
   if (claims !== null && adminRoleFromGroups(claims.groups) === null) {
-    return failure(403, "forbidden", unauthorizedRole);
+    return failure(
+      403,
+      "forbidden",
+      claims.groups.length === 0 ? pendingAdministratorAccess : unauthorizedRole,
+    );
   }
   const maxAge = sessionMaxAge({
     expiresIn: token.expiresIn,

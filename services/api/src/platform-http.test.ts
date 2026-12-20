@@ -23,6 +23,9 @@ test("platform status does not grant a role or write a metric", async () => {
       headers: { authorization: `Bearer ${harness.token({ subject: "player-platform" })}` },
     });
     assert.equal(player.status, 403);
+    const playerBody = (await player.json()) as { error: { code: string; message: string } };
+    assert.equal(playerBody.error.code, "forbidden");
+    assert.equal(playerBody.error.message, "This account is not an administrator.");
     const fixture = await fetch(`${harness.base}/admin/platform`, {
       headers: { authorization: "Bearer fixture" },
     });

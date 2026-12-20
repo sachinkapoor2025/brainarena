@@ -25,6 +25,18 @@ test("registration, verification, sign-in, and recovery stay on the directory", 
   }
   const created = await auth.signUp({ email: "Ada@Example.com", password });
   assert.deepEqual(created, { ok: true, data: { verificationRequired: true } });
+  const named = await auth.signUp({
+    email: "nitin@example.com",
+    password,
+    name: "Nitin Bhatt",
+  });
+  assert.deepEqual(named, created);
+  const roleRejected = await auth.signUp({
+    email: "role@example.com",
+    password,
+    role: "super_admin",
+  });
+  assert.equal(roleRejected.ok, false);
   const duplicate = await auth.signUp({ email: "ada@example.com", password: replacement });
   assert.deepEqual(duplicate, created);
   const early = await auth.signIn({ email: "ada@example.com", password });

@@ -105,12 +105,34 @@ describe("login module", () => {
     assert.equal(panel.includes('type="email"'), true);
     assert.equal(panel.includes('type="password"'), true);
     assert.equal(panel.includes("/api/session"), true);
-    assert.equal(panel.includes("This account is not an administrator."), true);
+    assert.equal(panel.includes("Create Account"), true);
+    assert.equal(panel.includes("/register"), true);
+    assert.equal(panel.includes("pendingAdministratorAccess"), true);
     assert.equal(panel.includes("The access token could not be revoked."), true);
     assert.equal(panel.includes("localStorage"), false);
     assert.equal(panel.includes("accessToken"), false);
     assert.equal(panel.includes("Cognito is not connected"), false);
     assert.equal(panel.includes("does not sign anyone in"), false);
+  });
+});
+
+describe("register module", () => {
+  it("collects name, work email, and password without a role selector", () => {
+    const page = readFileSync(new URL("app/register/page.tsx", adminWebRoot), "utf8");
+    const panel = readFileSync(new URL("app/shell/register-panel.tsx", adminWebRoot), "utf8");
+    assert.equal(page.includes("RegisterPanel"), true);
+    assert.equal(panel.includes('name="name"'), true);
+    assert.equal(panel.includes('type="email"'), true);
+    assert.equal(panel.includes("Confirm password"), true);
+    assert.equal(panel.includes("official company email"), true);
+    assert.equal(panel.includes("/api/register"), true);
+    assert.equal(panel.includes("/api/register/confirm"), true);
+    assert.equal(panel.includes("pendingAdministratorAccess"), true);
+    assert.equal(panel.includes("Awaiting administrator access"), true);
+    assert.equal(panel.includes("super_admin"), false);
+    assert.equal(panel.includes("content_manager"), false);
+    assert.equal(panel.includes("localStorage"), false);
+    assert.equal(panel.includes("accessToken"), false);
   });
 });
 

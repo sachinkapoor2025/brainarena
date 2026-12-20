@@ -36,8 +36,28 @@ test("cognito sign-up, confirmation, and sign-in use the public client and hide 
   assert.equal(signUp?.["ClientId"], config.appClientId);
   assert.equal(signUp?.["Username"], "ada@example.com");
   assert.equal("SECRET" in (signUp ?? {}), false);
+  assert.deepEqual(signUp?.["UserAttributes"], [{ Name: "email", Value: "ada@example.com" }]);
+  assert.equal(JSON.stringify(signUp).includes("Group"), false);
   assert.equal(JSON.stringify(signed).includes(password), false);
   assert.equal(JSON.stringify(signed).includes("access-token-value"), true);
+});
+
+test("sign-up can store a name and still never assigns a group", async () => {
+  const calls: { target: string; body: Record<string, unknown> }[] = [];
+  const directory = createCognitoUserPoolDirectory(config, scripted(calls, [{}]));
+  const created = await directory.signUp({
+    email: "Nitin@Example.com",
+    password,
+    name: "Nitin Bhatt",
+  });
+  assert.deepEqual(created, { ok: true, data: { verificationRequired: true } });
+  assert.equal(calls[0]?.target, "SignUp");
+  assert.deepEqual(calls[0]?.body["UserAttributes"], [
+    { Name: "email", Value: "nitin@example.com" },
+    { Name: "name", Value: "Nitin Bhatt" },
+  ]);
+  assert.equal("GroupName" in (calls[0]?.body ?? {}), false);
+  assert.equal(JSON.stringify(calls[0]?.body).includes("super_admin"), false);
 });
 
 test("a duplicate sign-up and an unknown password reset do not reveal the account", async () => {

@@ -18,7 +18,8 @@ export async function adminApiFetch(input: string, init?: RequestInit): Promise<
   if (
     response.status === 401 &&
     typeof window !== "undefined" &&
-    !window.location.pathname.startsWith("/login")
+    !window.location.pathname.startsWith("/login") &&
+    !window.location.pathname.startsWith("/register")
   ) {
     window.location.assign("/login?expired=1");
   }

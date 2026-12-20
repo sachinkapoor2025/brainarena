@@ -21,6 +21,7 @@ export interface PlayerDirectory {
   signUp(input: {
     readonly email: string;
     readonly password: string;
+    readonly name?: string;
   }): Promise<DirectoryResult<VerificationRequired>>;
   confirmSignUp(input: {
     readonly email: string;
@@ -156,11 +157,17 @@ export function createCognitoUserPoolDirectory(
 ): PlayerDirectory {
   return {
     async signUp(input) {
+      const email = normalize(input.email);
+      const attributes = [{ Name: "email", Value: email }];
+      const name = input.name?.trim() ?? "";
+      if (name.length > 0) {
+        attributes.push({ Name: "name", Value: name });
+      }
       const result = await call(transport, "SignUp", {
         ClientId: config.appClientId,
-        Username: normalize(input.email),
+        Username: email,
         Password: input.password,
-        UserAttributes: [{ Name: "email", Value: normalize(input.email) }],
+        UserAttributes: attributes,
       });
       if (!result.ok) {
         return result.failure === "exists" ? verification : { ok: false, code: result.failure };

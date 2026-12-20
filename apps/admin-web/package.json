@@ -9,7 +9,7 @@
     "start": "next start --port 3000",
     "typecheck": "next typegen && tsc --noEmit --pretty false",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test src/environment.test.ts src/admin-proxy-auth.test.ts src/admin-auth.test.ts src/shell.test.ts src/presentation.test.ts src/moderation-state.test.ts"
+    "test": "node --experimental-strip-types --test src/environment.test.ts src/admin-proxy-auth.test.ts src/admin-auth.test.ts src/admin-email-domains.test.ts src/admin-register.test.ts src/shell.test.ts src/presentation.test.ts src/moderation-state.test.ts"
   },
   "dependencies": {
     "@brainarena/api": "workspace:*",

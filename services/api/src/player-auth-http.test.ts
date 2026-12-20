@@ -37,6 +37,24 @@ test("player authentication, verified access, sign-out, and one guest transfer",
     const created = await post(harness, "/auth/sign-up", { email: "Ada@Example.com", password });
     assert.equal(created.status, 200);
     assert.deepEqual(await created.json(), { ok: true, data: { verificationRequired: true } });
+    const named = await post(harness, "/auth/sign-up", {
+      email: "nitin@example.com",
+      password,
+      name: "Nitin Bhatt",
+    });
+    assert.equal(named.status, 200);
+    const roleAttempt = await post(harness, "/auth/sign-up", {
+      email: "role@example.com",
+      password,
+      role: "super_admin",
+    });
+    assert.equal(roleAttempt.status, 400);
+    const groupsAttempt = await post(harness, "/auth/sign-up", {
+      email: "groups@example.com",
+      password,
+      groups: ["super_admin"],
+    });
+    assert.equal(groupsAttempt.status, 400);
     const duplicate = await post(harness, "/auth/sign-up", {
       email: "ada@example.com",
       password: "another-horse-battery",

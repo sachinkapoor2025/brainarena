@@ -686,9 +686,13 @@ a {
   font-weight: 800;
 }
 
-.login-brand-wide,
-.login-pair {
+.login-brand-wide {
   display: none;
+}
+
+.login-pair {
+  display: grid;
+  gap: 16px;
 }
 
 .login-kicker {
@@ -764,6 +768,18 @@ a {
 .login-note[data-tone="error"] {
   border-color: var(--ba-error);
   background: var(--ba-secondary-container);
+}
+
+.login-switch {
+  margin: 0;
+  color: var(--ba-on-surface-variant);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.login-switch a {
+  color: var(--ba-primary);
+  font-weight: 700;
 }
 
 .login-foot {
@@ -971,7 +987,7 @@ a {
 
   .login-pair {
     display: grid;
-    grid-template-columns: 5fr 4fr 3fr;
+    grid-template-columns: 1fr 1fr;
     gap: 24px;
     align-items: start;
   }

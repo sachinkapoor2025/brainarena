@@ -199,7 +199,10 @@ describe("admin authentication", () => {
       return;
     }
     assert.equal(result.status, 403);
-    assert.equal(result.message, "This account is not an administrator.");
+    assert.equal(
+      result.message,
+      "Your account has been created and is awaiting administrator access. After an administrator assigns a role, sign in again.",
+    );
   });
 
   it("rejects a signed-in user who has multiple admin groups", async () => {

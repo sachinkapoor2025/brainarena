@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { adminApiFetch } from "../../src/admin-browser";
+import { pendingAdministratorAccess } from "../../src/admin-register";
 
 export function LoginPanel() {
   const router = useRouter();
@@ -52,11 +54,12 @@ export function LoginPanel() {
         router.replace("/");
         return;
       }
-      if (
-        body.error?.code === "forbidden" &&
-        body.error.message === "This account is not an administrator."
-      ) {
-        setMessage("This account is not an administrator.");
+      if (body.error?.code === "forbidden") {
+        setMessage(
+          body.error.message === pendingAdministratorAccess
+            ? pendingAdministratorAccess
+            : (body.error.message ?? "This account is not an administrator."),
+        );
         return;
       }
       if (response.status === 503 || body.error?.code === "policy_unconfigured") {
@@ -79,7 +82,7 @@ export function LoginPanel() {
             <span className="login-step">Admin Sign In</span>
             <h1>Admin Sign In</h1>
           </div>
-          <form className="login-form" onSubmit={(event) => void onSubmit(event)}>
+          <form className="login-form" method="post" onSubmit={(event) => void onSubmit(event)}>
             <label className="field">
               <span className="field-label">Work email</span>
               <input
@@ -117,6 +120,19 @@ export function LoginPanel() {
               </p>
             )}
           </form>
+        </article>
+        <article className="login-card">
+          <div>
+            <span className="login-step">Create Account</span>
+            <h2>Create Account</h2>
+          </div>
+          <p className="field-help">
+            Register with your name, work email, and password. An administrator assigns access after
+            the account is created.
+          </p>
+          <Link className="btn btn-primary" href="/register">
+            Create Account
+          </Link>
         </article>
       </div>
       <footer className="login-foot">

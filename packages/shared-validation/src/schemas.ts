@@ -60,10 +60,13 @@ const authCode = z
   .trim()
   .regex(/^[A-Za-z0-9]{4,12}$/);
 
+const authName = z.string().trim().min(2).max(80);
+
 export const authSignUpSchema = z
   .object({
     email: authEmail,
     password: authPassword,
+    name: authName.optional(),
   })
   .strict();
 
