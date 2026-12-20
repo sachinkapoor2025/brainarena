@@ -6,6 +6,7 @@ import type { JwksSource, RsaJwk } from "./jwks.js";
 
 export interface VerifiedAccessToken {
   readonly subject: string;
+  readonly username: string | null;
   readonly clientId: string;
   readonly issuer: string;
   readonly expiresAt: number;
@@ -170,6 +171,7 @@ function claims(
     ok: true,
     token: {
       subject,
+      username: readUsernameClaim(payload["username"]),
       clientId: config.appClientId,
       issuer: cognitoIssuer(config),
       expiresAt,
@@ -179,6 +181,27 @@ function claims(
       originJti: originJti.value,
     },
   };
+}
+
+function readUsernameClaim(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const username = value.trim();
+  if (username.length === 0 || username.length > 128 || hasUnsafeUsernameCharacter(username)) {
+    return null;
+  }
+  return username;
+}
+
+function hasUnsafeUsernameCharacter(username: string): boolean {
+  for (const character of username) {
+    const code = character.charCodeAt(0);
+    if (code <= 32 || code === 127) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function readEmailClaim(value: unknown): string | null {

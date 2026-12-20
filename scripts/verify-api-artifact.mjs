@@ -16,6 +16,7 @@ register("./verify-api-artifact-hook.mjs", import.meta.url, {
 
 const probe = path.join(artifact, "dependency-probe.mjs");
 const names = [
+  "@aws-sdk/client-cognito-identity-provider",
   "@aws-sdk/client-dynamodb",
   "@aws-sdk/client-sqs",
   "@aws-sdk/lib-dynamodb",

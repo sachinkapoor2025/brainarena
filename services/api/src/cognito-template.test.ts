@@ -74,6 +74,23 @@ test("DEV and PROD stay separate and the Lambda reads that stack's pool", () => 
   assert.doesNotMatch(template, /ClientSecret/);
 });
 
+test("DEV API can read only its own user pool and production gets no Cognito admin permission", () => {
+  const role = section(template, "  ApiFunctionRole:", "  EmailDeadLetterQueue:");
+  assert.match(template, /Development: !Equals \[!Ref Stage, dev\]/);
+  assert.match(role, /- !If\n\s+- Development/);
+  assert.match(role, /PolicyName: api-cognito-account/);
+  assert.match(role, /- cognito-idp:AdminGetUser/);
+  assert.match(role, /Resource: !GetAtt PlayerUserPool.Arn/);
+  assert.doesNotMatch(
+    role,
+    /cognito-idp:\*|cognito-idp:AdminCreateUser|cognito-idp:AdminDeleteUser/,
+  );
+  assert.doesNotMatch(role, /cognito-idp:AdminDisableUser|cognito-idp:AdminUpdateUserAttributes/);
+  assert.doesNotMatch(role, /cognito-idp:AdminSetUserPassword|cognito-idp:AdminAddUserToGroup/);
+  assert.doesNotMatch(template, /Resource: "?\*"|brainarena-prod-players|us-east-1_prod/);
+  assert.equal((role.match(/cognito-idp:/g) ?? []).length, 1);
+});
+
 test("required Cognito configuration fails closed", () => {
   assert.equal(readCognitoConfig({}), null);
   assert.equal(

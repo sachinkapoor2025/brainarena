@@ -324,6 +324,9 @@ async function route(
   if (method === "POST" && path === "/auth/sign-out") {
     return signOut(request, playerAuth, verifier, deviceSessions);
   }
+  if (method === "GET" && path === "/auth/account") {
+    return readAccount(request, playerAuth, verifier, deviceSessions);
+  }
   if (method === "POST" && path === "/guest-sessions") {
     return createGuest(request, guests);
   }
@@ -723,6 +726,27 @@ async function authCommand(
   }
   const result = await command(body.value);
   return { status: result.ok ? status : statusForError(result.code), result };
+}
+
+async function readAccount(
+  request: IncomingMessage,
+  playerAuth: ReturnType<typeof createPlayerAuthService>,
+  verifier: AccessTokenVerifier,
+  deviceSessions: DeviceSessionService,
+): Promise<{ status: number; result: ServiceResult<unknown> }> {
+  const presented = presentedCredential(request);
+  if (presented.kind !== "bearer") {
+    return unauthenticated("A Cognito access token is required.");
+  }
+  const actor = await requireAdmin(request, verifier, deviceSessions);
+  if (!actor.ok) {
+    return { status: statusForError(actor.code), result: actor };
+  }
+  if (actor.data.username === null) {
+    return { status: 200, result: { ok: true, data: { name: null, createdAt: null } } };
+  }
+  const account = await playerAuth.readAccount(actor.data.username);
+  return { status: 200, result: account };
 }
 
 async function signOut(
@@ -2412,7 +2436,13 @@ async function requireAdmin(
   request: IncomingMessage,
   verifier: AccessTokenVerifier,
   deviceSessions: DeviceSessionService,
-): Promise<ServiceResult<{ readonly subject: string; readonly role: AdminRole }>> {
+): Promise<
+  ServiceResult<{
+    readonly subject: string;
+    readonly username: string | null;
+    readonly role: AdminRole;
+  }>
+> {
   const presented = presentedCredential(request);
   if (presented.kind !== "bearer") {
     return serviceError("unauthenticated", "A verified access token is required.");
@@ -2429,7 +2459,10 @@ async function requireAdmin(
   if (!role.ok) {
     return role;
   }
-  return { ok: true, data: { subject: verified.token.subject, role: role.data } };
+  return {
+    ok: true,
+    data: { subject: verified.token.subject, username: verified.token.username, role: role.data },
+  };
 }
 
 async function readAdminBody(

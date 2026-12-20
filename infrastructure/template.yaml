@@ -201,6 +201,7 @@ Rules:
 
 Conditions:
   Production: !Equals [!Ref Stage, prod]
+  Development: !Equals [!Ref Stage, dev]
   EmailProviderConfigured: !And
     - !Not [!Equals [!Ref SmtpHost, ""]]
     - !Not [!Equals [!Ref SmtpPort, ""]]
@@ -392,6 +393,17 @@ Resources:
                   - s3:GetObject
                 Resource:
                   - !Sub "${MediaBucket.Arn}/published/*"
+        - !If
+          - Development
+          - PolicyName: api-cognito-account
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - cognito-idp:AdminGetUser
+                  Resource: !GetAtt PlayerUserPool.Arn
+          - !Ref AWS::NoValue
 
   EmailDeadLetterQueue:
     Type: AWS::SQS::Queue

@@ -22,7 +22,10 @@ export default function LoginPage() {
               AWS Cognito authentication · 30-minute inactivity timeout
             </span>
           </div>
-          <EnvironmentBadge environment={environment} />
+          <div className="login-actions">
+            <a href="/login">Login</a>
+            <EnvironmentBadge environment={environment} />
+          </div>
         </header>
         <Suspense fallback={<p className="field-help">Loading sign-in.</p>}>
           <LoginPanel />

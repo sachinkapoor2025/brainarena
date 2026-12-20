@@ -33,8 +33,25 @@ export function navigationGroups(): readonly {
   readonly group: string;
   readonly routes: readonly AdminRoute[];
 }[] {
+  return groupRoutes(adminRoutes);
+}
+
+export function navigationGroupsForSession(signedIn: boolean): readonly {
+  readonly group: string;
+  readonly routes: readonly AdminRoute[];
+}[] {
+  if (!signedIn) {
+    return groupRoutes(adminRoutes.filter((route) => route.path === "/login"));
+  }
+  return groupRoutes(adminRoutes.filter((route) => route.path !== "/login"));
+}
+
+function groupRoutes(routes: readonly AdminRoute[]): readonly {
+  readonly group: string;
+  readonly routes: readonly AdminRoute[];
+}[] {
   const groups: { group: string; routes: AdminRoute[] }[] = [];
-  for (const route of adminRoutes) {
+  for (const route of routes) {
     const existing = groups.find((group) => group.group === route.group);
     if (existing === undefined) {
       groups.push({ group: route.group, routes: [route] });

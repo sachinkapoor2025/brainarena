@@ -18,7 +18,16 @@ export async function GET(request: Request): Promise<Response> {
   }
   return jsonWithCookies(
     session.signedIn
-      ? { ok: true, data: { signedIn: true, role: session.role, csrfToken: session.csrfToken } }
+      ? {
+          ok: true,
+          data: {
+            signedIn: true,
+            role: session.role,
+            name: session.name,
+            createdAt: session.createdAt,
+            csrfToken: session.csrfToken,
+          },
+        }
       : {
           ok: true,
           data: { signedIn: false, expired: session.expired, csrfToken: session.csrfToken },
@@ -32,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!mutationCsrfValid(request)) {
     return Response.json(
       { ok: false, error: { code: "forbidden", message: "The request is not valid." } },
-      { status: 403 },
+      { status: 403, headers: { "cache-control": "no-store" } },
     );
   }
   let body: unknown;
@@ -41,14 +50,14 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return Response.json(
       { ok: false, error: { code: "validation_error", message: "The request is not valid." } },
-      { status: 400 },
+      { status: 400, headers: { "cache-control": "no-store" } },
     );
   }
   const signed = await signInAdmin({ request, body });
   if (!signed.ok) {
     return Response.json(
       { ok: false, error: { code: signed.code, message: signed.message } },
-      { status: signed.status },
+      { status: signed.status, headers: { "cache-control": "no-store" } },
     );
   }
   return jsonWithCookies({ ok: true, data: signed.data }, 200, signed.cookies);

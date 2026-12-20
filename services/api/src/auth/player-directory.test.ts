@@ -124,6 +124,52 @@ test("provider failures stay generic and a bad recovery code does not echo the s
   assert.equal(encoded.includes("NotAuthorized"), false);
 });
 
+test("AdminGetUser returns the registered name and real creation date for the supplied identity", async () => {
+  const calls: { userPoolId: string; username: string }[] = [];
+  const directory = createCognitoUserPoolDirectory(config, scripted([], []), {
+    async adminGetUser(input) {
+      calls.push(input);
+      return {
+        Username: input.username,
+        UserAttributes: [
+          { Name: "email", Value: "nitin@example.com" },
+          { Name: "name", Value: "Nitin Bhatt" },
+          { Name: "sub", Value: "subject-1" },
+        ],
+        UserCreateDate: 1_766_217_600,
+        UserStatus: "CONFIRMED",
+      };
+    },
+  });
+  const account = await directory.readAccount({ username: "nitin@example.com" });
+  assert.deepEqual(calls, [{ userPoolId: config.userPoolId, username: "nitin@example.com" }]);
+  assert.deepEqual(account, {
+    ok: true,
+    data: { name: "Nitin Bhatt", createdAt: "2025-12-20T08:00:00.000Z" },
+  });
+  assert.equal(JSON.stringify(account).includes("nitin@example.com"), false);
+  assert.equal(JSON.stringify(account).includes("CONFIRMED"), false);
+});
+
+test("AdminGetUser leaves missing name and creation date empty and hides provider failures", async () => {
+  const directory = createCognitoUserPoolDirectory(config, scripted([], []), {
+    async adminGetUser() {
+      return { UserAttributes: [{ Name: "email", Value: "nitin@example.com" }] };
+    },
+  });
+  const missing = await directory.readAccount({ username: "nitin@example.com" });
+  assert.deepEqual(missing, { ok: true, data: { name: null, createdAt: null } });
+  const failing = createCognitoUserPoolDirectory(config, scripted([], []), {
+    adminGetUser() {
+      return Promise.reject(new Error("User pool secret and NotAuthorizedException detail"));
+    },
+  });
+  const failed = await failing.readAccount({ username: "nitin@example.com" });
+  assert.deepEqual(failed, { ok: false, code: "unavailable" });
+  assert.equal(JSON.stringify(failed).includes("secret"), false);
+  assert.equal(JSON.stringify(failed).includes("NotAuthorized"), false);
+});
+
 test("a transport failure does not surface the thrown provider message", async () => {
   const transport: CognitoTransport = {
     post() {

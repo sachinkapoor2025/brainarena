@@ -5,7 +5,7 @@ import {
   authSignInSchema,
   authSignUpSchema,
 } from "@brainarena/shared-validation";
-import type { PlayerDirectory } from "../../auth/player-directory.js";
+import type { AccountProfile, PlayerDirectory } from "../../auth/player-directory.js";
 import type { DeviceSessionService } from "../players/device-session-service.js";
 import { serviceError, type ServiceResult } from "../result.js";
 import type { VerifiedPlayerIdentity } from "./player-identity-service.js";
@@ -88,6 +88,21 @@ export function createPlayerAuthService(deps: {
         await deps.directory.globalSignOut({ accessToken: input.accessToken });
       }
       return { ok: true, data: { signedOut: true, refreshRevocation: "not_connected" } };
+    },
+    async readAccount(username: string): Promise<ServiceResult<AccountProfile>> {
+      const empty = { name: null, createdAt: null };
+      if (deps.directory === null || username.trim().length === 0) {
+        return { ok: true, data: empty };
+      }
+      try {
+        const result = await deps.directory.readAccount({ username });
+        if (!result.ok) {
+          return { ok: true, data: empty };
+        }
+        return { ok: true, data: result.data };
+      } catch {
+        return { ok: true, data: empty };
+      }
     },
   };
 }

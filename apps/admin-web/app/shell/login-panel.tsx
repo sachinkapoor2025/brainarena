@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { adminApiFetch } from "../../src/admin-browser";
 import { pendingAdministratorAccess } from "../../src/admin-register";
+import { nextPasswordVisibility } from "../../src/password-visibility";
+import { PasswordField } from "./password-field";
 
 export function LoginPanel() {
   const router = useRouter();
@@ -13,6 +15,7 @@ export function LoginPanel() {
   const incompleteSignOut = params.get("signout") === "incomplete";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(
     expired
@@ -95,18 +98,16 @@ export function LoginPanel() {
                 required
               />
             </label>
-            <label className="field">
-              <span className="field-label">Password</span>
-              <input
-                className="field-control"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
-            </label>
+            <PasswordField
+              id="login-password"
+              label="Password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              visible={passwordVisible}
+              onChange={setPassword}
+              onToggle={() => setPasswordVisible((visible) => nextPasswordVisibility(visible))}
+            />
             <button className="btn btn-primary" type="submit" disabled={busy}>
               {busy ? "Signing in" : "Sign in"}
             </button>

@@ -45,6 +45,7 @@ const compileOutputs = [
 ];
 
 const directDependencies = {
+  "@aws-sdk/client-cognito-identity-provider": "3.1189.0",
   "@aws-sdk/client-dynamodb": "3.1189.0",
   "@aws-sdk/client-s3": "3.1189.0",
   "@aws-sdk/client-sqs": "3.1189.0",
@@ -106,6 +107,7 @@ function packageEntry() {
 
   const required = [
     selected.handler,
+    "node_modules/@aws-sdk/client-cognito-identity-provider/package.json",
     "node_modules/@aws-sdk/client-dynamodb/package.json",
     "node_modules/@aws-sdk/client-s3/package.json",
     "node_modules/@aws-sdk/s3-request-presigner/package.json",

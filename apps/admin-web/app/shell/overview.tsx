@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { adminApiFetch } from "../../src/admin-browser";
-import { withFixture } from "../../src/fixtures";
-import { useFixture } from "./admin-shell";
 
 type IndicatorState = "real" | "empty" | "unconfigured" | "unavailable";
 
@@ -69,10 +67,8 @@ const unavailableIndicator: Indicator = {
 };
 
 export function OperationalDashboard() {
-  const resolution = useFixture();
-  const fixtureId = resolution.status === "selected" ? resolution.fixture.id : null;
-  const dlqHref = withFixture("/dlq", fixtureId);
-  const moderationHref = withFixture("/moderation", fixtureId);
+  const dlqHref = "/dlq";
+  const moderationHref = "/moderation";
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "unavailable">("loading");
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { layout } from "@brainarena/ui-tokens";
-import { adminRoutes, navigationGroups, shellMode } from "./routes.ts";
+import { adminRoutes, navigationGroups, navigationGroupsForSession, shellMode } from "./routes.ts";
 
 const adminWebRoot = new URL("../", import.meta.url);
 
@@ -103,7 +103,8 @@ describe("login module", () => {
   it("collects credentials and does not keep the access token in the browser", () => {
     const panel = readFileSync(new URL("app/shell/login-panel.tsx", adminWebRoot), "utf8");
     assert.equal(panel.includes('type="email"'), true);
-    assert.equal(panel.includes('type="password"'), true);
+    assert.equal(panel.includes("PasswordField"), true);
+    assert.equal(panel.includes("passwordVisible"), true);
     assert.equal(panel.includes("/api/session"), true);
     assert.equal(panel.includes("Create Account"), true);
     assert.equal(panel.includes("/register"), true);
@@ -116,6 +117,20 @@ describe("login module", () => {
   });
 });
 
+describe("password field", () => {
+  it("keeps an accessible visibility toggle inside the password control", () => {
+    const field = readFileSync(new URL("app/shell/password-field.tsx", adminWebRoot), "utf8");
+    const css = readFileSync(new URL("app/globals.css", adminWebRoot), "utf8");
+    assert.equal(field.includes('type="button"'), true);
+    assert.equal(field.includes("aria-label={toggleLabel}"), true);
+    assert.equal(field.includes("aria-pressed={props.visible}"), true);
+    assert.equal(field.includes("passwordFieldType(props.visible)"), true);
+    assert.equal(field.includes("props.onChange(event.target.value)"), true);
+    assert.equal(css.includes(".field-password-toggle"), true);
+    assert.equal(css.includes(".field-password .field-control"), true);
+  });
+});
+
 describe("register module", () => {
   it("collects name, work email, and password without a role selector", () => {
     const page = readFileSync(new URL("app/register/page.tsx", adminWebRoot), "utf8");
@@ -124,6 +139,9 @@ describe("register module", () => {
     assert.equal(panel.includes('name="name"'), true);
     assert.equal(panel.includes('type="email"'), true);
     assert.equal(panel.includes("Confirm password"), true);
+    assert.equal(panel.includes("PasswordField"), true);
+    assert.equal(panel.includes("passwordVisible"), true);
+    assert.equal(panel.includes("confirmPasswordVisible"), true);
     assert.equal(panel.includes("official company email"), true);
     assert.equal(panel.includes("/api/register"), true);
     assert.equal(panel.includes("/api/register/confirm"), true);
@@ -144,6 +162,61 @@ describe("workspace gate", () => {
     assert.equal(layout.includes("does not authenticate the caller"), true);
     assert.equal(shell.includes("sessionReady"), true);
     assert.equal(shell.includes("/api/session"), true);
+  });
+});
+
+describe("authenticated layout", () => {
+  it("removes the development role switcher from the application shell", () => {
+    const shell = readFileSync(new URL("app/shell/admin-shell.tsx", adminWebRoot), "utf8");
+    const overview = readFileSync(new URL("app/shell/overview.tsx", adminWebRoot), "utf8");
+    assert.equal(shell.includes("Development fixture. This does not sign anyone in."), false);
+    assert.equal(shell.includes("Development fixtures"), false);
+    assert.equal(shell.includes("fixture-link"), false);
+    assert.equal(shell.includes("Content Manager"), false);
+    assert.equal(shell.includes("Super Admin"), false);
+    assert.equal(overview.includes("useFixture"), false);
+    assert.equal(overview.includes("withFixture"), false);
+  });
+
+  it("shows the signed-in account header and hides Login", () => {
+    const shell = readFileSync(new URL("app/shell/admin-shell.tsx", adminWebRoot), "utf8");
+    const signedIn = navigationGroupsForSession(true).flatMap((group) =>
+      group.routes.map((route) => route.path),
+    );
+    assert.equal(signedIn.includes("/login"), false);
+    assert.equal(signedIn.includes("/"), true);
+    assert.equal(signedIn.includes("/platform"), true);
+    assert.equal(shell.includes("Welcome, ${firstName}"), true);
+    assert.equal(shell.includes("account.name"), true);
+    assert.equal(shell.includes("roleBadge(account.role)"), true);
+    assert.equal(shell.includes("Sign out"), true);
+    assert.equal(shell.includes("ops-account"), false);
+    assert.equal(shell.includes('href="/login"'), false);
+  });
+
+  it("shows Login and hides Sign out when signed out", () => {
+    const login = readFileSync(new URL("app/login/page.tsx", adminWebRoot), "utf8");
+    const register = readFileSync(new URL("app/register/page.tsx", adminWebRoot), "utf8");
+    const signedOut = navigationGroupsForSession(false).flatMap((group) =>
+      group.routes.map((route) => route.path),
+    );
+    assert.deepEqual(signedOut, ["/login"]);
+    assert.equal(login.includes('href="/login"'), true);
+    assert.equal(login.includes("Login"), true);
+    assert.equal(login.includes("Sign out"), false);
+    assert.equal(register.includes('href="/login"'), true);
+    assert.equal(register.includes("Sign out"), false);
+  });
+
+  it("keeps the account header usable at desktop and mobile widths", () => {
+    const css = readFileSync(new URL("app/globals.css", adminWebRoot), "utf8");
+    assert.equal(css.includes(".account-header"), true);
+    assert.equal(css.includes(".account-signout"), true);
+    assert.equal(css.includes(".account-role"), true);
+    assert.equal(css.includes("@media (max-width: 767px)"), true);
+    assert.equal(css.includes(".account-signout {\n  flex: 0 0 auto;"), true);
+    assert.equal(/\.account-signout\s*\{[^}]*display:\s*none/.test(css), false);
+    assert.equal(css.includes(".topbar {\n    display: flex;"), true);
   });
 });
 

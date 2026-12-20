@@ -61,10 +61,8 @@ test("roles trust only Lambda and stay inside this stack", () => {
     principals.filter((principal) => principal.includes("cloudfront.amazonaws.com")),
     ["Service: cloudfront.amazonaws.com"],
   );
-  assert.doesNotMatch(
-    template,
-    /Action: \*|AdministratorAccess|cognito-idp:|AWS::Cognito::IdentityPool/,
-  );
+  assert.doesNotMatch(template, /Action: \*|AdministratorAccess|AWS::Cognito::IdentityPool/);
+  assert.doesNotMatch(template, /cognito-idp:\*|cognito-idp:Admin(?!GetUser)/);
   assert.doesNotMatch(
     template,
     /NatGateway|AWS::EC2::|AWS::WAFv2::|VpcConfig|ProvisionedConcurrency|AWS::SQS::QueuePolicy/,

@@ -371,6 +371,98 @@ describe("admin authentication", () => {
     }
   });
 
+  it("returns the registered name and assigned role from the verified session", async () => {
+    const session = await readAdminSession({
+      request: new Request("https://admin.example/api/session", {
+        headers: {
+          cookie: `ba_admin_access=${accessToken({ groups: ["super_admin"], expiresIn: 3600 })}`,
+        },
+      }),
+      fetchImpl: mockApi({
+        platform: {
+          status: 200,
+          body: { ok: true, data: { viewer: { role: "super_admin" } } },
+        },
+        account: {
+          status: 200,
+          body: {
+            ok: true,
+            data: { name: "Nitin Bhatt", createdAt: "2026-12-20T08:15:00.000Z" },
+          },
+        },
+      }),
+    });
+    assert.equal(session.signedIn, true);
+    if (!session.signedIn) {
+      return;
+    }
+    assert.equal(session.role, "super_admin");
+    assert.equal(session.name, "Nitin Bhatt");
+    assert.equal(session.createdAt, "2026-12-20T08:15:00.000Z");
+  });
+
+  it("keeps the platform role when account metadata fails or tries to supply a role", async () => {
+    const session = await readAdminSession({
+      request: new Request("https://admin.example/api/session", {
+        headers: {
+          cookie: `ba_admin_access=${accessToken({ groups: ["super_admin"], expiresIn: 3600 })}`,
+        },
+      }),
+      fetchImpl: mockApi({
+        platform: {
+          status: 200,
+          body: { ok: true, data: { viewer: { role: "super_admin" } } },
+        },
+        account: {
+          status: 503,
+          body: {
+            ok: false,
+            error: { code: "policy_unconfigured", message: "Internal Cognito failure" },
+            data: { role: "content_manager", name: "Invented Name" },
+          },
+        },
+      }),
+    });
+    assert.equal(session.signedIn, true);
+    if (!session.signedIn) {
+      return;
+    }
+    assert.equal(session.role, "super_admin");
+    assert.equal(session.name, null);
+    assert.equal(session.createdAt, null);
+    assert.equal(
+      session.cookies.some((cookie) => cookie.name === "ba_admin_access" && cookie.maxAge === 0),
+      false,
+    );
+  });
+
+  it("keeps a signed-in session when account metadata is missing", async () => {
+    const session = await readAdminSession({
+      request: new Request("https://admin.example/api/session", {
+        headers: {
+          cookie: `ba_admin_access=${accessToken({ groups: ["reviewer"], expiresIn: 3600 })}`,
+        },
+      }),
+      fetchImpl: mockApi({
+        platform: {
+          status: 200,
+          body: { ok: true, data: { viewer: { role: "reviewer" } } },
+        },
+        account: {
+          status: 200,
+          body: { ok: true, data: { name: null, createdAt: null } },
+        },
+      }),
+    });
+    assert.equal(session.signedIn, true);
+    if (!session.signedIn) {
+      return;
+    }
+    assert.equal(session.role, "reviewer");
+    assert.equal(session.name, null);
+    assert.equal(session.createdAt, null);
+  });
+
   it("keeps a valid session cookie when /admin/platform returns 503", async () => {
     const session = await readAdminSession({
       request: new Request("https://admin.example/api/session", {
@@ -505,6 +597,7 @@ describe("admin session routes and proxies", () => {
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
     assert.equal(body.data?.signedIn, true);
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(JSON.stringify(body).includes(token), false);
     assert.equal(
       cookies.some(
@@ -718,6 +811,7 @@ function successfulSignIn(token: string, role: string, expiresIn: number): typeo
 function mockApi(input: {
   readonly signIn?: { readonly status: number; readonly body: unknown };
   readonly platform?: { readonly status: number; readonly body: unknown };
+  readonly account?: { readonly status: number; readonly body: unknown };
 }): typeof fetch {
   return async (resource) => {
     const url = String(resource);
@@ -726,6 +820,12 @@ function mockApi(input: {
     }
     if (url.endsWith("/admin/platform") && input.platform !== undefined) {
       return Response.json(input.platform.body, { status: input.platform.status });
+    }
+    if (url.endsWith("/auth/account") && input.account !== undefined) {
+      return Response.json(input.account.body, { status: input.account.status });
+    }
+    if (url.endsWith("/auth/account")) {
+      return Response.json({ ok: true, data: { name: null, createdAt: null } }, { status: 200 });
     }
     return Response.json({ ok: false }, { status: 500 });
   };

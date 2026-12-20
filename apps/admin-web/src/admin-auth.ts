@@ -37,6 +37,8 @@ export type AdminSessionResult =
   | {
       readonly signedIn: true;
       readonly role: AdminRole;
+      readonly name: string | null;
+      readonly createdAt: string | null;
       readonly csrfToken: string;
       readonly cookies: readonly CookieWrite[];
     }
@@ -169,7 +171,15 @@ export async function readAdminSession(input: {
       cookies,
     };
   }
-  return { signedIn: true, role: admitted.role, csrfToken, cookies };
+  const profile = await readAccountProfile(input.fetchImpl ?? fetch, session);
+  return {
+    signedIn: true,
+    role: admitted.role,
+    name: profile.name,
+    createdAt: profile.createdAt,
+    csrfToken,
+    cookies,
+  };
 }
 
 export async function probeWorkspaceSession(
@@ -222,9 +232,54 @@ export function jsonWithCookies(
   status: number,
   cookies: readonly CookieWrite[],
 ): Response {
-  const headers = new Headers({ "content-type": "application/json" });
+  const headers = new Headers({
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
   appendCookies(headers, cookies);
   return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function readAccountProfile(
+  fetchImpl: typeof fetch,
+  accessToken: string,
+): Promise<{ readonly name: string | null; readonly createdAt: string | null }> {
+  try {
+    const response = await fetchImpl(`${adminApiBase()}/auth/account`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    const body = (await response.json()) as {
+      ok?: boolean;
+      data?: { name?: unknown; createdAt?: unknown };
+    };
+    if (response.status !== 200 || body.ok !== true) {
+      return { name: null, createdAt: null };
+    }
+    return {
+      name: trustedName(body.data?.name),
+      createdAt: trustedCreatedAt(body.data?.createdAt),
+    };
+  } catch {
+    return { name: null, createdAt: null };
+  }
+}
+
+function trustedName(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 120 ? trimmed : null;
+}
+
+function trustedCreatedAt(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 async function probeAdmin(

@@ -1,3 +1,7 @@
+import {
+  AdminGetUserCommand,
+  CognitoIdentityProviderClient,
+} from "@aws-sdk/client-cognito-identity-provider";
 import { randomInt } from "node:crypto";
 import { hashSecret } from "../modules/clock.js";
 import type { CognitoAuthConfig } from "./cognito-config.js";
@@ -42,6 +46,12 @@ export interface PlayerDirectory {
   globalSignOut(input: {
     readonly accessToken: string;
   }): Promise<DirectoryResult<{ readonly signedOut: true }>>;
+  readAccount(input: { readonly username: string }): Promise<DirectoryResult<AccountProfile>>;
+}
+
+export interface AccountProfile {
+  readonly name: string | null;
+  readonly createdAt: string | null;
 }
 
 export interface AccessTokenIssuer {
@@ -50,6 +60,8 @@ export interface AccessTokenIssuer {
 
 interface MemoryUser {
   readonly subject: string;
+  readonly name: string | null;
+  readonly createdAt: string;
   passwordHash: string;
   confirmed: boolean;
   confirmationHash: string;
@@ -87,8 +99,11 @@ export function createMemoryPlayerDirectory(tokens: AccessTokenIssuer): PlayerDi
         return verification;
       }
       const code = String(randomInt(100000, 999999));
+      const name = input.name?.trim() ?? "";
       users.set(email, {
         subject: `mem_${hashSecret(email).slice(0, 20)}`,
+        name: name.length > 0 ? name : null,
+        createdAt: new Date().toISOString(),
         passwordHash: hashSecret(input.password),
         confirmed: false,
         confirmationHash: hashSecret(code),
@@ -144,6 +159,13 @@ export function createMemoryPlayerDirectory(tokens: AccessTokenIssuer): PlayerDi
     async globalSignOut() {
       return { ok: true, data: { signedOut: true } };
     },
+    async readAccount(input) {
+      const user = users.get(normalize(input.username));
+      if (user === undefined) {
+        return { ok: false, code: "unauthenticated" };
+      }
+      return { ok: true, data: { name: user.name, createdAt: user.createdAt } };
+    },
   };
 }
 
@@ -151,9 +173,14 @@ export interface CognitoTransport {
   post(target: string, body: Readonly<Record<string, unknown>>): Promise<unknown>;
 }
 
+export interface CognitoAdminLookup {
+  adminGetUser(input: { readonly userPoolId: string; readonly username: string }): Promise<unknown>;
+}
+
 export function createCognitoUserPoolDirectory(
   config: CognitoAuthConfig,
   transport: CognitoTransport = cognitoHttps(config),
+  adminLookup: CognitoAdminLookup = createCognitoAdminLookup(config.region),
 ): PlayerDirectory {
   return {
     async signUp(input) {
@@ -237,6 +264,72 @@ export function createCognitoUserPoolDirectory(
         return { ok: false, code: result.failure === "exists" ? "unavailable" : result.failure };
       }
       return { ok: true, data: { signedOut: true } };
+    },
+    async readAccount(input) {
+      try {
+        const value = await adminLookup.adminGetUser({
+          userPoolId: config.userPoolId,
+          username: input.username,
+        });
+        return { ok: true, data: readAccountProfile(value) };
+      } catch {
+        return { ok: false, code: "unavailable" };
+      }
+    },
+  };
+}
+
+function readAccountProfile(value: unknown): AccountProfile {
+  if (!isRecord(value)) {
+    return { name: null, createdAt: null };
+  }
+  return {
+    name: readAttribute(value["UserAttributes"], "name"),
+    createdAt: readCreatedAt(value["UserCreateDate"]),
+  };
+}
+
+function readAttribute(value: unknown, name: string): string | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  for (const item of value) {
+    if (!isRecord(item) || item["Name"] !== name || typeof item["Value"] !== "string") {
+      continue;
+    }
+    const trimmed = item["Value"].trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+function readCreatedAt(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const millis = value > 1_000_000_000_000 ? value : value * 1000;
+    const date = new Date(millis);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  if (typeof value === "string" && value.trim().length > 0) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  return null;
+}
+
+function createCognitoAdminLookup(region: string): CognitoAdminLookup {
+  const client = new CognitoIdentityProviderClient({ region, maxAttempts: 1 });
+  return {
+    async adminGetUser(input) {
+      return client.send(
+        new AdminGetUserCommand({
+          UserPoolId: input.userPoolId,
+          Username: input.username,
+        }),
+        { abortSignal: AbortSignal.timeout(3_000) },
+      );
     },
   };
 }

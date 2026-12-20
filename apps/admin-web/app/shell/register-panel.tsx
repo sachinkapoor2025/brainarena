@@ -9,12 +9,16 @@ import {
   validateAdminRegistration,
   validateAdminVerification,
 } from "../../src/admin-register";
+import { nextPasswordVisibility } from "../../src/password-visibility";
+import { PasswordField } from "./password-field";
 
 export function RegisterPanel() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"register" | "verify" | "pending">("register");
   const [busy, setBusy] = useState(false);
@@ -123,30 +127,28 @@ export function RegisterPanel() {
                   required
                 />
               </label>
-              <label className="field">
-                <span className="field-label">Password</span>
-                <input
-                  className="field-control"
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Confirm password</span>
-                <input
-                  className="field-control"
-                  name="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  required
-                />
-              </label>
+              <PasswordField
+                id="register-password"
+                label="Password"
+                name="password"
+                autoComplete="new-password"
+                value={password}
+                visible={passwordVisible}
+                onChange={setPassword}
+                onToggle={() => setPasswordVisible((visible) => nextPasswordVisibility(visible))}
+              />
+              <PasswordField
+                id="register-confirm-password"
+                label="Confirm password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                value={confirmPassword}
+                visible={confirmPasswordVisible}
+                onChange={setConfirmPassword}
+                onToggle={() =>
+                  setConfirmPasswordVisible((visible) => nextPasswordVisibility(visible))
+                }
+              />
               <button className="btn btn-primary" type="submit" disabled={busy}>
                 {busy ? "Creating account" : "Create account"}
               </button>

@@ -26,6 +26,7 @@ test("a signed access token verifies and other tokens are rejected", async () =>
   assert.equal(valid.ok, true);
   if (valid.ok) {
     assert.equal(valid.token.subject, "subject-1");
+    assert.equal(valid.token.username, null);
     assert.equal(valid.token.clientId, config.appClientId);
     assert.equal(valid.token.issuer, cognitoIssuer(config));
     assert.equal(valid.token.emailVerified, false);
