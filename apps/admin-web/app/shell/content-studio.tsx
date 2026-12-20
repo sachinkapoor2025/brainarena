@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminApiFetch } from "../../src/admin-browser";
 import { PageHeader } from "./page-header";
 import { StatusPanel } from "./status-panel";
 
@@ -1536,7 +1537,7 @@ async function studio<T>(
   init?: RequestInit,
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(`/api/content${path}`, {
+    const response = await adminApiFetch(`/api/content${path}`, {
       ...init,
       headers: { "content-type": "application/json", ...init?.headers },
     });

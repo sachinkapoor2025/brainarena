@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { adminApiFetch } from "../../src/admin-browser";
 import { moderationPanelState } from "../../src/moderation-state";
 import { StatusPanel } from "./status-panel";
 
@@ -195,7 +196,7 @@ async function readJson<T>(
   path: string,
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(path, { cache: "no-store" });
+    const response = await adminApiFetch(path, { cache: "no-store" });
     const body = (await response.json()) as { ok: boolean; data?: T; error?: Failure };
     if (!response.ok || !body.ok || body.data === undefined) {
       return {

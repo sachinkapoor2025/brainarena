@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminApiFetch } from "../../src/admin-browser";
 import { moderationPanelState } from "../../src/moderation-state";
 import { PageHeader } from "./page-header";
 import { StatusPanel } from "./status-panel";
@@ -489,7 +490,7 @@ async function moderation<T>(
   init?: { method: "POST"; body: string },
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(`/api/moderation${path}`, {
+    const response = await adminApiFetch(`/api/moderation${path}`, {
       method: init?.method ?? "GET",
       headers: init === undefined ? undefined : { "content-type": "application/json" },
       body: init?.body,

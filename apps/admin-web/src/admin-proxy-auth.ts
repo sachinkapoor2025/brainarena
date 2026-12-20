@@ -1,18 +1,20 @@
-import { readEnvironment } from "./environment.ts";
+import { adminAccessCookie, readCookie } from "./admin-cookies.ts";
 
 export function adminProxyAuthorization(input: {
-  readonly incoming: string | null;
-  readonly environment: string | undefined;
-  readonly developmentToken: string | undefined;
+  readonly sessionToken?: string | null;
 }): string | null {
-  if (input.incoming !== null && input.incoming.length > 0) {
-    return input.incoming;
-  }
-  if (readEnvironment(input.environment).name !== "DEV") {
+  if (input.sessionToken === undefined || input.sessionToken === null) {
     return null;
   }
-  if (input.developmentToken === undefined || input.developmentToken.trim().length === 0) {
+  const token = input.sessionToken.trim();
+  if (token.length === 0) {
     return null;
   }
-  return `Bearer ${input.developmentToken.trim()}`;
+  return `Bearer ${token}`;
+}
+
+export function adminProxyAuthorizationFromRequest(request: Request): string | null {
+  return adminProxyAuthorization({
+    sessionToken: readCookie(request.headers.get("cookie"), adminAccessCookie),
+  });
 }

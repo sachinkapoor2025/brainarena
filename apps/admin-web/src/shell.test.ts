@@ -100,15 +100,28 @@ describe("operational overview", () => {
 });
 
 describe("login module", () => {
-  it("shows the artboard states and does not authenticate", () => {
+  it("collects credentials and does not keep the access token in the browser", () => {
     const panel = readFileSync(new URL("app/shell/login-panel.tsx", adminWebRoot), "utf8");
-    assert.equal(panel.includes("choice"), true);
-    assert.equal(panel.includes('type="radio"'), true);
-    assert.equal(panel.includes("Continue with Cognito"), true);
-    assert.equal(panel.includes("does not sign anyone in"), true);
-    assert.equal(panel.includes("does not create a"), true);
-    assert.equal(panel.includes("ops.lead@"), false);
-    assert.equal(panel.includes("disabled"), true);
+    assert.equal(panel.includes('type="email"'), true);
+    assert.equal(panel.includes('type="password"'), true);
+    assert.equal(panel.includes("/api/session"), true);
+    assert.equal(panel.includes("This account is not an administrator."), true);
+    assert.equal(panel.includes("The access token could not be revoked."), true);
+    assert.equal(panel.includes("localStorage"), false);
+    assert.equal(panel.includes("accessToken"), false);
+    assert.equal(panel.includes("Cognito is not connected"), false);
+    assert.equal(panel.includes("does not sign anyone in"), false);
+  });
+});
+
+describe("workspace gate", () => {
+  it("does not treat a non-empty cookie as authentication", () => {
+    const layout = readFileSync(new URL("app/(workspace)/layout.tsx", adminWebRoot), "utf8");
+    const shell = readFileSync(new URL("app/shell/admin-shell.tsx", adminWebRoot), "utf8");
+    assert.equal(layout.includes("probeWorkspaceSession"), true);
+    assert.equal(layout.includes("does not authenticate the caller"), true);
+    assert.equal(shell.includes("sessionReady"), true);
+    assert.equal(shell.includes("/api/session"), true);
   });
 });
 

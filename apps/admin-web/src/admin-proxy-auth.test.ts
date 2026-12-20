@@ -1,83 +1,46 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { adminProxyAuthorization } from "./admin-proxy-auth.ts";
+import { adminProxyAuthorization, adminProxyAuthorizationFromRequest } from "./admin-proxy-auth.ts";
 
-const token = "dev-only-token";
-
-describe("admin proxy development token", () => {
-  it("forwards the development token only for exact DEV", () => {
+describe("admin proxy session authorization", () => {
+  it("forwards only the server-side session cookie", () => {
+    assert.equal(adminProxyAuthorization({ sessionToken: "cookie-token" }), "Bearer cookie-token");
     assert.equal(
-      adminProxyAuthorization({
-        incoming: null,
-        environment: "DEV",
-        developmentToken: token,
-      }),
-      `Bearer ${token}`,
-    );
-    assert.equal(
-      adminProxyAuthorization({
-        incoming: null,
-        environment: "DEV",
-        developmentToken: `  ${token}  `,
-      }),
-      `Bearer ${token}`,
+      adminProxyAuthorization({ sessionToken: "  cookie-token  " }),
+      "Bearer cookie-token",
     );
   });
 
-  it("keeps an explicit Authorization header in every environment", () => {
-    for (const environment of ["DEV", "PROD", undefined, "", "dev", "staging"]) {
-      assert.equal(
-        adminProxyAuthorization({
-          incoming: "Bearer caller-token",
-          environment,
-          developmentToken: token,
-        }),
-        "Bearer caller-token",
-      );
+  it("does not invent a token when the session cookie is missing", () => {
+    assert.equal(adminProxyAuthorization({ sessionToken: null }), null);
+    assert.equal(adminProxyAuthorization({}), null);
+    assert.equal(adminProxyAuthorization({ sessionToken: "   " }), null);
+  });
+
+  it("ignores an incoming Authorization header", () => {
+    const request = new Request("https://admin.example/api/content", {
+      headers: {
+        authorization: "Bearer caller-token",
+        cookie: "ba_admin_access=session-token",
+      },
+    });
+    assert.equal(adminProxyAuthorizationFromRequest(request), "Bearer session-token");
+  });
+
+  it("does not forward a caller-supplied bearer token without a session cookie", () => {
+    const previous = process.env.BRAINARENA_ADMIN_ACCESS_TOKEN;
+    process.env.BRAINARENA_ADMIN_ACCESS_TOKEN = "shared-dev-token";
+    try {
+      const request = new Request("https://admin.example/api/content", {
+        headers: { authorization: "Bearer caller-token" },
+      });
+      assert.equal(adminProxyAuthorizationFromRequest(request), null);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.BRAINARENA_ADMIN_ACCESS_TOKEN;
+      } else {
+        process.env.BRAINARENA_ADMIN_ACCESS_TOKEN = previous;
+      }
     }
-  });
-
-  it("does not forward the development token outside exact DEV", () => {
-    for (const environment of [
-      "PROD",
-      undefined,
-      "",
-      " ",
-      "dev",
-      "Dev",
-      "development",
-      "PROD ",
-      "production",
-      "staging",
-      "UNCONFIGURED",
-    ]) {
-      assert.equal(
-        adminProxyAuthorization({
-          incoming: null,
-          environment,
-          developmentToken: token,
-        }),
-        null,
-      );
-    }
-  });
-
-  it("does not invent a token when DEV has none", () => {
-    assert.equal(
-      adminProxyAuthorization({
-        incoming: null,
-        environment: "DEV",
-        developmentToken: undefined,
-      }),
-      null,
-    );
-    assert.equal(
-      adminProxyAuthorization({
-        incoming: null,
-        environment: "DEV",
-        developmentToken: "   ",
-      }),
-      null,
-    );
   });
 });

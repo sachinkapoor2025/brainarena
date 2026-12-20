@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createContext,
   useContext,
@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { layout } from "@brainarena/ui-tokens";
+import { adminApiFetch } from "../../src/admin-browser";
 import type { EnvironmentState } from "../../src/environment";
 import {
   developmentFixtures,
@@ -51,6 +52,7 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const params = useSearchParams();
   const resolution = resolveDevelopmentFixture({
     fixture: params.get("fixture"),
@@ -60,6 +62,9 @@ export function AdminShell({
   const fixtureId = resolution.status === "selected" ? resolution.fixture.id : null;
   const [open, setOpen] = useState(false);
   const [desktop, setDesktop] = useState(false);
+  const [roleLabel, setRoleLabel] = useState("Role: checking session");
+  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
@@ -95,6 +100,33 @@ export function AdminShell({
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    void adminApiFetch("/api/session").then(async (response) => {
+      const body = (await response.json()) as {
+        ok?: boolean;
+        data?: { signedIn?: boolean; role?: string; expired?: boolean; unavailable?: boolean };
+      };
+      if (response.status === 503 || body.data?.unavailable === true) {
+        setRoleLabel("Role: session unavailable");
+        setSessionMessage("Authentication is unavailable.");
+        setSessionReady(false);
+        return;
+      }
+      if (body.ok === true && body.data?.signedIn === true && body.data.role !== undefined) {
+        setRoleLabel(`Role: ${body.data.role}`);
+        setSessionMessage(null);
+        setSessionReady(true);
+        return;
+      }
+      router.replace(body.data?.expired === true ? "/login?expired=1" : "/login");
+    });
+  }, [router]);
+
+  async function logout() {
+    const response = await adminApiFetch("/api/session/logout", { method: "POST" });
+    router.replace(response.ok ? "/login" : "/login?signout=incomplete");
+  }
 
   useEffect(() => {
     if (!open) {
@@ -168,8 +200,11 @@ export function AdminShell({
             </div>
           </div>
           <div className="ops-account">
-            <span className="ops-account-name">Not signed in</span>
-            <span className="ops-account-role">Role: not signed in</span>
+            <span className="ops-account-name">Signed in</span>
+            <span className="ops-account-role">{roleLabel}</span>
+            <button className="btn" type="button" onClick={() => void logout()}>
+              Sign out
+            </button>
           </div>
         </nav>
         {open && !desktop ? (
@@ -200,7 +235,7 @@ export function AdminShell({
               <>
                 <div className="ops-brand-mobile">
                   <p className="product">Ops Overview</p>
-                  <p className="ops-mobile-role">Not signed in</p>
+                  <p className="ops-mobile-role">{roleLabel}</p>
                 </div>
                 <div className="ops-tablet-brand">
                   <p className="product">BrainArena Ops</p>
@@ -209,7 +244,7 @@ export function AdminShell({
                 <div className="ops-mobile-badge header-badge">
                   <EnvironmentBadge environment={environment} />
                 </div>
-                <p className="ops-role-side">Not signed in</p>
+                <p className="ops-role-side">{roleLabel}</p>
               </>
             ) : (
               <>
@@ -217,12 +252,18 @@ export function AdminShell({
                 <div className="header-badge">
                   <EnvironmentBadge environment={environment} />
                 </div>
-                <p className="role-label">Not signed in</p>
+                <p className="role-label">{roleLabel}</p>
               </>
             )}
           </header>
           {fixtureControls}
-          <main id="main">{children}</main>
+          <main id="main">
+            {sessionReady ? (
+              children
+            ) : (
+              <p className="main">{sessionMessage ?? "Checking session."}</p>
+            )}
+          </main>
         </div>
       </div>
     </FixtureContext.Provider>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminApiFetch } from "../../src/admin-browser";
 import { moderationPanelState } from "../../src/moderation-state";
 import { StatusPanel } from "./status-panel";
 
@@ -497,7 +498,7 @@ async function readJson<T>(
   init?: { method: "POST"; body: string },
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(path, {
+    const response = await adminApiFetch(path, {
       method: init?.method ?? "GET",
       headers: init === undefined ? undefined : { "content-type": "application/json" },
       body: init?.body,

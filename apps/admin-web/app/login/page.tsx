@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import { readEnvironment } from "../../src/environment";
 import { EnvironmentBadge } from "../shell/environment-badge";
 import { LoginPanel } from "../shell/login-panel";
 
 export const metadata = {
   title: "Login · BrainArena Admin",
-  description: "Visual sign-in states. Cognito is not connected.",
+  description: "Administrator sign-in.",
 };
 
 export default function LoginPage() {
@@ -23,7 +24,9 @@ export default function LoginPage() {
           </div>
           <EnvironmentBadge environment={environment} />
         </header>
-        <LoginPanel />
+        <Suspense fallback={<p className="field-help">Loading sign-in.</p>}>
+          <LoginPanel />
+        </Suspense>
       </div>
     </main>
   );

@@ -1,4 +1,4 @@
-import { adminProxyAuthorization } from "../../../../src/admin-proxy-auth";
+import { forwardAdminRequest } from "../../../../src/admin-proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -26,35 +26,12 @@ async function forward(request: Request, context: Context, method: string): Prom
   }
   const incoming = new URL(request.url);
   const suffix = path.length === 0 ? "" : `/${path.join("/")}`;
-  const target = `${apiBase()}/admin/games${suffix}${incoming.search}`;
-  const headers = new Headers();
-  const authorization = authorizationFor(request);
-  if (authorization !== null) {
-    headers.set("authorization", authorization);
-  }
-  if (method !== "GET") {
-    headers.set("content-type", "application/json");
-  }
-  try {
-    const response = await fetch(target, {
-      method,
-      headers,
-      body: method === "GET" ? undefined : await request.text(),
-      cache: "no-store",
-    });
-    return new Response(await response.text(), {
-      status: response.status,
-      headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
-    });
-  } catch {
-    return Response.json(
-      {
-        ok: false,
-        error: { code: "policy_unconfigured", message: "The game service is unavailable." },
-      },
-      { status: 503 },
-    );
-  }
+  return forwardAdminRequest({
+    request,
+    method,
+    targetPath: `/admin/games${suffix}${incoming.search}`,
+    unavailable: "The game service is unavailable.",
+  });
 }
 
 function allowed(path: readonly string[], method: string): boolean {
@@ -80,20 +57,4 @@ function allowed(path: readonly string[], method: string): boolean {
     return method === "GET" || method === "POST";
   }
   return path.length === 1 && first === "ledger" && method === "GET";
-}
-
-function authorizationFor(request: Request): string | null {
-  return adminProxyAuthorization({
-    incoming: request.headers.get("authorization"),
-    environment: process.env.NEXT_PUBLIC_BRAINARENA_ENVIRONMENT,
-    developmentToken: process.env.BRAINARENA_ADMIN_ACCESS_TOKEN,
-  });
-}
-
-function apiBase(): string {
-  const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (configured === undefined || configured.trim().length === 0) {
-    return "http://127.0.0.1:4000";
-  }
-  return configured.replace(/\/$/, "");
 }

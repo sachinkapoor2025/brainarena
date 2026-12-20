@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminApiFetch } from "../../src/admin-browser";
 import { PageHeader } from "./page-header";
 import { StatusPanel } from "./status-panel";
 
@@ -656,7 +657,7 @@ async function playersApi<T>(
   path: string,
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(`/api/players${path}`, { cache: "no-store" });
+    const response = await adminApiFetch(`/api/players${path}`, { cache: "no-store" });
     const body = (await response.json()) as { ok: true; data: T } | { ok: false; error: Failure };
     if (!response.ok || !body.ok) {
       return {

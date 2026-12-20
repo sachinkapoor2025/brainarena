@@ -26,7 +26,7 @@ const mono = JetBrains_Mono({
 
 export const metadata = {
   title: "BrainArena Admin",
-  description: "Administrative shell. Authentication and operational modules are not connected.",
+  description: "Administrative shell.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

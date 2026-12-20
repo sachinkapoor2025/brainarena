@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { adminApiFetch } from "../../src/admin-browser";
 import { withFixture } from "../../src/fixtures";
 import { useFixture } from "./admin-shell";
 
@@ -355,7 +356,7 @@ function keepField(event: FormEvent<HTMLFormElement>) {
 
 async function readOperations(): Promise<{ ok: true; data: Snapshot } | { ok: false }> {
   try {
-    const response = await fetch("/api/operations", { cache: "no-store" });
+    const response = await adminApiFetch("/api/operations", { cache: "no-store" });
     const body = (await response.json()) as { ok?: boolean; data?: Snapshot };
     if (!response.ok || body.ok !== true || body.data === undefined) {
       return { ok: false };

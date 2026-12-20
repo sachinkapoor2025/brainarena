@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { adminApiFetch } from "../../src/admin-browser";
 import { PageHeader } from "./page-header";
 import { StatusPanel } from "./status-panel";
 
@@ -445,7 +446,7 @@ async function games<T>(
   path: string,
 ): Promise<{ ok: true; data: T } | { ok: false; error: Failure }> {
   try {
-    const response = await fetch(`/api/games${path}`, {
+    const response = await adminApiFetch(`/api/games${path}`, {
       headers: { "content-type": "application/json" },
     });
     const body = (await response.json()) as { ok: boolean; data?: T; error?: Failure };

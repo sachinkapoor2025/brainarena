@@ -1,208 +1,128 @@
 "use client";
 
-import Link from "next/link";
-import { useId, useState } from "react";
-
-const visualStates = [
-  { id: "login", label: "Login" },
-  { id: "mfa", label: "MFA" },
-  { id: "denied", label: "Access denied" },
-  { id: "expired", label: "Expired session" },
-  { id: "disabled", label: "Disabled account" },
-] as const;
-
-type VisualState = (typeof visualStates)[number]["id"];
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { adminApiFetch } from "../../src/admin-browser";
 
 export function LoginPanel() {
-  const [state, setState] = useState<VisualState>("login");
-  const legendId = useId();
+  const router = useRouter();
+  const params = useSearchParams();
+  const expired = params.get("expired") === "1";
+  const incompleteSignOut = params.get("signout") === "incomplete";
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(
+    expired
+      ? "The session has expired. Sign in again."
+      : incompleteSignOut
+        ? "Signed out in this browser. The access token could not be revoked."
+        : null,
+  );
+
+  useEffect(() => {
+    void adminApiFetch("/api/session").then(async (response) => {
+      const body = (await response.json()) as {
+        ok?: boolean;
+        data?: { signedIn?: boolean };
+      };
+      if (body.ok === true && body.data?.signedIn === true) {
+        router.replace("/");
+      }
+    });
+  }, [router]);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      await adminApiFetch("/api/session");
+      const response = await adminApiFetch("/api/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const body = (await response.json()) as {
+        ok?: boolean;
+        error?: { code?: string; message?: string };
+      };
+      setPassword("");
+      if (body.ok === true) {
+        router.replace("/");
+        return;
+      }
+      if (
+        body.error?.code === "forbidden" &&
+        body.error.message === "This account is not an administrator."
+      ) {
+        setMessage("This account is not an administrator.");
+        return;
+      }
+      if (response.status === 503 || body.error?.code === "policy_unconfigured") {
+        setMessage(body.error?.message ?? "Authentication is unavailable.");
+        return;
+      }
+      setMessage(body.error?.message ?? "The email or password is not valid.");
+    } catch {
+      setMessage("Authentication is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <>
-      <fieldset className="choice-set" aria-labelledby={legendId}>
-        <legend id={legendId}>Visual state. Changing this does not authenticate.</legend>
-        <div className="choice-row">
-          {visualStates.map((item) => (
-            <label className="choice" key={item.id}>
-              <input
-                type="radio"
-                name="login-visual-state"
-                value={item.id}
-                checked={state === item.id}
-                onChange={() => setState(item.id)}
-              />
-              <span>{item.label}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
       <div className="login-pair">
-        <CredentialCard selected={state === "login"} />
-        <MfaCard selected={state === "mfa"} />
-        <StatusColumn state={state} />
-      </div>
-      <div className="login-split">
-        <CombinedCard selected={state === "login" || state === "mfa"} />
-        <StatusColumn state={state} />
+        <article className="login-card" data-selected="true">
+          <div>
+            <span className="login-step">Admin Sign In</span>
+            <h1>Admin Sign In</h1>
+          </div>
+          <form className="login-form" onSubmit={(event) => void onSubmit(event)}>
+            <label className="field">
+              <span className="field-label">Work email</span>
+              <input
+                className="field-control"
+                name="email"
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Password</span>
+              <input
+                className="field-control"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              {busy ? "Signing in" : "Sign in"}
+            </button>
+            {message !== null ? (
+              <p className="field-help" role="alert">
+                {message}
+              </p>
+            ) : (
+              <p className="field-help">
+                Use an administrator account. The access token stays on the server.
+              </p>
+            )}
+          </form>
+        </article>
       </div>
       <footer className="login-foot">
         <span>Roles: Super Admin · Content Manager · Reviewer · Operations Manager</span>
-        <span>Sign-in is not connected</span>
+        <span>Cognito authentication</span>
       </footer>
-      <p className="field-help">
-        <Link className="text-link" href="/">
-          Open the shell without signing in
-        </Link>
-      </p>
     </>
-  );
-}
-
-function CredentialCard({ selected }: { selected: boolean }) {
-  return (
-    <article className="login-card" data-selected={selected ? "true" : "false"}>
-      <div>
-        <span className="login-step">Step 1 · Credentials</span>
-        <h1>Admin Sign In</h1>
-      </div>
-      <form
-        className="login-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-        }}
-      >
-        <label className="field">
-          <span className="field-label">Work email</span>
-          <input className="field-control" name="email" type="email" autoComplete="username" />
-        </label>
-        <label className="field">
-          <span className="field-label">Password</span>
-          <input
-            className="field-control"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-          />
-        </label>
-        <button className="btn btn-primary" type="button" disabled>
-          Continue with Cognito
-        </button>
-        <p className="field-help">Cognito is not connected. This does not sign anyone in.</p>
-      </form>
-    </article>
-  );
-}
-
-function MfaCard({ selected }: { selected: boolean }) {
-  return (
-    <article className="login-card" data-selected={selected ? "true" : "false"}>
-      <div>
-        <span className="login-step">Step 2 · Optional MFA</span>
-        <h2>Authenticator verification</h2>
-        <p className="field-help">
-          Optional for admin accounts. A verified token does not currently carry an MFA claim, so
-          this screen cannot enforce it.
-        </p>
-      </div>
-      <form
-        className="login-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-        }}
-      >
-        <label className="field">
-          <span className="field-label">6-digit TOTP code</span>
-          <input
-            className="field-control field-code"
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-          />
-        </label>
-        <button className="btn btn-ink" type="button" disabled>
-          Verify and open console
-        </button>
-        <p className="field-help">MFA is not connected. This does not open a session.</p>
-      </form>
-    </article>
-  );
-}
-
-function CombinedCard({ selected }: { selected: boolean }) {
-  return (
-    <article className="login-card" data-selected={selected ? "true" : "false"}>
-      <h1>Admin Sign In and optional MFA</h1>
-      <form
-        className="login-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-        }}
-      >
-        <label className="field">
-          <span className="field-label">Work email</span>
-          <input
-            className="field-control"
-            name="email"
-            type="email"
-            autoComplete="username"
-            aria-label="Admin email"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Password</span>
-          <input
-            className="field-control"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            aria-label="Password"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">6-digit TOTP code</span>
-          <input
-            className="field-control field-code"
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            aria-label="MFA code"
-          />
-        </label>
-        <button className="btn btn-primary" type="button" disabled>
-          Verify and enter ops
-        </button>
-        <p className="field-help">Cognito is not connected. This does not sign anyone in.</p>
-      </form>
-    </article>
-  );
-}
-
-function StatusColumn({ state }: { state: VisualState }) {
-  return (
-    <aside className="login-states">
-      <article
-        className="login-note"
-        data-tone="error"
-        data-selected={state === "denied" ? "true" : "false"}
-      >
-        <span className="login-step login-step-error">Access denied (403)</span>
-        <p className="field-help">
-          A Reviewer cannot open DLQ redrive or audit recovery. This screen does not create a
-          session.
-        </p>
-      </article>
-      <article className="login-note" data-selected={state === "expired" ? "true" : "false"}>
-        <span className="login-step login-step-muted">Session expired</span>
-        <p className="field-help">
-          A session would end after 30 minutes of inactivity. No session is active.
-        </p>
-      </article>
-      <article className="login-note" data-selected={state === "disabled" ? "true" : "false"}>
-        <span className="login-step login-step-muted">Account disabled</span>
-        <p className="field-help">
-          Restoring an account would require a Super Admin. This screen does not change an account.
-        </p>
-      </article>
-    </aside>
   );
 }
